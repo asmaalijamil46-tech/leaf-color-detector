@@ -268,6 +268,29 @@
     .shop-item { background: #1a1a1a; padding: 8px; margin-bottom: 6px; border-radius: 6px; }
     .color-analysis { font-size: 0.8rem; color: #aaa; margin-top: 8px; }
 
+    .label-container.swipe-out {
+      opacity: 0;
+      transform: translateX(-36px);
+      transition: opacity 0.24s ease, transform 0.24s ease;
+    }
+    .label-container.swipe-in {
+      opacity: 1;
+      transform: translateX(0);
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .class-badge {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: rgba(171, 71, 188, 0.18);
+      color: #e1bee7;
+      border: 1px solid rgba(171, 71, 188, 0.45);
+    }
+
+
     #swipe-transition-overlay {
       position: fixed;
       top: 0; left: 0; width: 100vw; height: 100vh;
@@ -392,6 +415,7 @@
           <h3 data-i18n="actionPlan">📋 Field Action Plan</h3>
           <p id="recommendation-text" data-i18n="uploadPrompt">Upload or scan a leaf image to generate localized crop diagnostic recommendations.</p>
           <div id="color-analysis" class="color-analysis"></div>
+          <div id="category-badge" class="class-badge" style="display:none;"></div>
         </div>
 
         <div id="physical-check-card" style="display:none; background:#1b212c; border:1px solid #3b82f6; border-radius:12px; padding:14px; margin-top:12px;">
@@ -962,6 +986,58 @@
       ];
     }
 
+    function classifyCategory(topName, topPct) {
+      const lower = (topName || "").toLowerCase();
+      if (topPct < 45) {
+        return {
+          category: "Uncertain / Needs Closer Check",
+          statusClass: "status-info",
+          historyTag: "error",
+          advice: "Confidence is low—the image didn't clearly match a single class. Try better lighting, a closer leaf view, or use the 3-Question Physical Check.",
+          sound: "warning",
+          showBars: false
+        };
+      }
+      if (PIGMENT_CLASSES.some(k => lower.includes(k))) {
+        return {
+          category: "Natural Pigment / Variegation",
+          statusClass: "status-pigment",
+          historyTag: "pigment",
+          advice: "Matches natural leaf pigment/pattern rather than a standard green leaf. Use the 3-Question Physical Check to tell natural color apart from decay.",
+          sound: "success",
+          showBars: false
+        };
+      }
+      if (lower.includes("yellow")) {
+        return {
+          category: "Yellowing / Nutrient or Water Stress",
+          statusClass: "status-yellow",
+          historyTag: "yellow",
+          advice: "Yellowing detected. Check soil drainage, watering schedule, and nitrogen availability.",
+          sound: "warning",
+          showBars: true
+        };
+      }
+      if (lower.includes("brown") || lower.includes("discolor") || lower.includes("spot") || lower.includes("rot")) {
+        return {
+          category: "Browning / Lesion or Pest Stress",
+          statusClass: "status-brown",
+          historyTag: "brown",
+          advice: "Discoloration or browning detected. Inspect leaf margins/spots for pests, sun stress, or fungal lesions.",
+          sound: "warning",
+          showBars: true
+        };
+      }
+      return {
+        category: "Healthy Green Foliage",
+        statusClass: "status-green",
+        historyTag: "green",
+        advice: "Healthy green foliage detected. Maintain balanced irrigation and sunlight.",
+        sound: "success",
+        showBars: true
+      };
+    }
+
     async function analyzeImageElement(imgEl, dataUrl = "") {
       let preds = [];
       if (model && !demoMode) {
@@ -975,63 +1051,75 @@
       }
 
       const sorted = [...preds].sort((a, b) => b.probability - a.probability);
-      for (let i = 0; i < 3; i++) {
-        const item = sorted[i] || { className: `Class ${i + 1}`, probability: 0 };
-        const pct = Math.round(item.probability * 100);
-        const nameEl = document.getElementById(`class-${i}`);
-        const pctEl = document.getElementById(`percent-${i}`);
-        const fillEl = document.getElementById(`fill-${i}`);
-        if (nameEl) nameEl.textContent = item.className.replace(/_/g, ' ');
-        if (pctEl) pctEl.textContent = `${pct}%`;
-        if (fillEl) fillEl.style.width = `${pct}%`;
-      }
+      const top = sorted[0] || { className: "Unknown", probability: 0 };
+      const topName = (top.className || "Unknown").replace(/_/g, ' ');
+      const topPct = Math.round((top.probability || 0) * 100);
+      const result = classifyCategory(topName, topPct);
 
-      const top = sorted[0];
-      const topName = (top.className || "").replace(/_/g, ' ');
-      const topPct = Math.round(top.probability * 100);
-      const lower = topName.toLowerCase();
+      const labelContainer = document.getElementById('label-container');
       const banner = document.getElementById('status-banner');
       const recText = document.getElementById('recommendation-text');
       const colorAnalysis = document.getElementById('color-analysis');
+      const catBadge = document.getElementById('category-badge');
 
-      let statusClass = 'status-green';
-      let historyTag = 'green';
-      let advice = 'Healthy foliage detected. Maintain balanced irrigation and sunlight.';
+      // Presentation swipe transition before revealing the category answer
+      triggerSwipeTransition();
+      labelContainer.classList.remove('swipe-in');
+      labelContainer.classList.add('swipe-out');
+      banner.className = 'status-banner status-info';
+      banner.textContent = 'Transitioning to category answer...';
 
-      if (PIGMENT_CLASSES.some(k => lower.includes(k))) {
-        statusClass = 'status-pigment';
-        historyTag = 'pigment';
-        advice = 'Natural pigment or variegation pattern detected. Use the 3-Question Physical Check to confirm healthy tissue vs. stress.';
-        playSound('success');
-      } else if (lower.includes('yellow')) {
-        statusClass = 'status-yellow';
-        historyTag = 'yellow';
-        advice = 'Yellowing detected. Check soil drainage, watering schedule, and nitrogen availability.';
-        playSound('warning');
-      } else if (lower.includes('brown') || lower.includes('discolor')) {
-        statusClass = 'status-brown';
-        historyTag = 'brown';
-        advice = 'Discoloration or browning detected. Inspect leaf margins/spots for pests, sun stress, or fungal lesions.';
-        playSound('warning');
-      } else {
-        playSound('success');
-      }
+      setTimeout(() => {
+        for (let i = 0; i < 3; i++) {
+          const item = sorted[i] || { className: `Class ${i + 1}`, probability: 0 };
+          const pct = Math.round((item.probability || 0) * 100);
+          const nameEl = document.getElementById(`class-${i}`);
+          const pctEl = document.getElementById(`percent-${i}`);
+          const fillEl = document.getElementById(`fill-${i}`);
+          const cLower = (item.className || "").toLowerCase();
 
-      banner.className = `status-banner ${statusClass}`;
-      banner.textContent = `Status: ${topName} (${topPct}%)`;
-      recText.textContent = advice;
-      colorAnalysis.textContent = `Top match: ${topName} at ${topPct}% confidence.`;
-      refreshPhysicalCheckVisibility(topName);
+          if (nameEl) nameEl.textContent = item.className.replace(/_/g, ' ');
+          if (pctEl) pctEl.textContent = `${pct}%`;
+          if (fillEl) {
+            fillEl.style.width = `${pct}%`;
+            if (PIGMENT_CLASSES.some(k => cLower.includes(k))) {
+              fillEl.style.backgroundColor = '#ab47bc';
+            } else if (cLower.includes('yellow')) {
+              fillEl.style.backgroundColor = '#fbc02d';
+            } else if (cLower.includes('brown') || cLower.includes('discolor')) {
+              fillEl.style.backgroundColor = '#ef5350';
+            } else {
+              fillEl.style.backgroundColor = '#4caf50';
+            }
+          }
+        }
 
-      const now = new Date();
-      document.getElementById('timestamp-stamp').textContent = `Timestamp: ${now.toLocaleTimeString()}`;
+        // Hide raw bars when it's a pigment/uncertain match so it doesn't show jarring 100% / 0% bars
+        labelContainer.style.display = result.showBars ? 'block' : 'none';
+        labelContainer.classList.remove('swipe-out');
+        labelContainer.classList.add('swipe-in');
 
-      addHistoryEntry({
-        title: `${topName} (${topPct}%)`,
-        time: now.toLocaleString(),
-        tag: historyTag,
-        thumb: dataUrl || imgEl.src
-      });
+        banner.className = `status-banner ${result.statusClass}`;
+        banner.textContent = `Category: ${result.category} (${topPct}%)`;
+        recText.textContent = result.advice;
+        colorAnalysis.textContent = `Model signal: ${topName} (${topPct}% confidence)`;
+        if (catBadge) {
+          catBadge.style.display = 'inline-block';
+          catBadge.textContent = `Assigned Category: ${result.category}`;
+        }
+        refreshPhysicalCheckVisibility(topName);
+        playSound(result.sound);
+
+        const now = new Date();
+        document.getElementById('timestamp-stamp').textContent = `Timestamp: ${now.toLocaleTimeString()}`;
+
+        addHistoryEntry({
+          title: `${result.category} (${topPct}%)`,
+          time: now.toLocaleString(),
+          tag: result.historyTag,
+          thumb: dataUrl || imgEl.src
+        });
+      }, 360);
     }
 
     function addHistoryEntry(entry) {
