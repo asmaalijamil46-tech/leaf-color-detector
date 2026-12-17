@@ -1,592 +1,411 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Leaf Color & Health Detector - AgTech AI</title>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leaf Color &amp; Health Detector</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1f6f43" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-    body { background-color: #121212; color: #e0e0e0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; overflow-x: hidden; }
-    .container { background-color: #1e1e1e; border-radius: 16px; padding: 24px; max-width: 580px; width: 100%; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); transition: max-width 0.4s ease; position: relative; z-index: 10; }
-    .container.inspect-mode { max-width: 760px; }
-    .container.inspect-mode .tabs,
-    .container.inspect-mode #upload-mode,
-    .container.inspect-mode #webcam-mode { display: none !important; }
-    .container.inspect-mode .workspace { display: flex; gap: 20px; align-items: stretch; margin-bottom: 20px; }
-    .container.inspect-mode .inspect-left { flex: 1; display: flex; flex-direction: column; }
-    .container.inspect-mode .inspect-right { flex: 1.2; display: flex; flex-direction: column; justify-content: center; }
-    .container.inspect-mode #inspect-preview-container { display: flex !important; width: 100%; height: 260px; background-color: #121212; border: 2px solid #333; border-radius: 12px; justify-content: center; align-items: center; overflow: hidden; position: relative; }
-    .container.inspect-mode #inspect-preview-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
-    .container.inspect-mode #back-btn-container { display: block !important; margin-bottom: 16px; }
-    #inspect-preview-container, #back-btn-container { display: none; }
-    h1 { font-size: 1.5rem; text-align: center; margin-bottom: 6px; color: #ffffff; }
-    p.subtitle { text-align: center; font-size: 0.85rem; color: #a0a0a0; margin-bottom: 20px; }
-    .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
-    .tab-btn { flex: 1; padding: 12px; border: none; background-color: #2c2c2c; color: #a0a0a0; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.95rem; transition: all 0.2s; }
-    .tab-btn.active { background-color: #2e7d32; color: #ffffff; }
-    .input-section { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; width: 100%; }
-    .custom-file-upload { display: inline-block; padding: 12px 24px; cursor: pointer; background-color: #2196f3; color: white; border-radius: 8px; font-weight: 600; margin-bottom: 16px; width: 100%; text-align: center; }
-    input[type="file"] { display: none; }
-    #preview-container { width: 100%; height: 260px; background-color: #121212; border: 2px dashed #333; border-radius: 12px; display: flex; justify-content: center; align-items: center; overflow: hidden; position: relative; }
-    #preview-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
-    #webcam-container { display: none; width: 100%; height: 260px; background-color: #121212; border-radius: 12px; overflow: hidden; justify-content: center; align-items: center; position: relative; }
-    #webcam-container video { width: 100%; height: 100%; object-fit: cover; }
-    .camera-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.55); color: #fff; font-size: 0.7rem; font-weight: 700; padding: 4px 10px; border-radius: 6px; pointer-events: none; z-index: 5; }
-    .back-btn { background: #2c2c2c; border: 1px solid #444; color: #fff; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s; }
-    .back-btn:hover { background-color: #383838; }
-    .status-banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-weight: 700; text-align: center; font-size: 0.95rem; background-color: rgba(255,255,255,0.05); color: #aaa; border: 1px solid #333; transition: all 0.3s ease; }
-    .status-green { background-color: rgba(46, 125, 50, 0.25); color: #81c784; border: 1px solid #2e7d32; }
-    .status-yellow { background-color: rgba(251, 192, 45, 0.25); color: #fff176; border: 1px solid #fbc02d; }
-    .status-brown { background-color: rgba(211, 47, 47, 0.25); color: #e57373; border: 1px solid #d32f2f; }
-    .status-error { background-color: rgba(211, 47, 47, 0.3); color: #ff8a80; border: 1px solid #d32f2f; font-size: 0.85rem; }
-    .label-container { margin-bottom: 20px; }
-    .bar-wrapper { margin-bottom: 12px; }
-    .bar-info { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; }
-    .progress-bg { background-color: #2c2c2c; border-radius: 6px; height: 10px; overflow: hidden; }
-    .progress-fill { height: 100%; width: 0%; background-color: #4caf50; border-radius: 6px; transition: width 0.4s ease; }
-    .recommendation-box { background-color: #282828; border-left: 4px solid #2196f3; border-radius: 8px; padding: 14px; font-size: 0.88rem; line-height: 1.45; margin-bottom: 20px; }
-    .recommendation-box h3 { font-size: 0.95rem; color: #ffffff; margin-bottom: 6px; }
-    .history-section { background-color: #252525; border-radius: 10px; padding: 16px; border: 1px solid #333; }
-    .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .history-header h3 { font-size: 0.95rem; color: #ffffff; }
-    .clear-btn { background: none; border: 1px solid #555; color: #aaa; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
-    .clear-btn:hover { background-color: #333; color: #fff; }
-    .history-list { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-    .history-item { display: flex; align-items: center; gap: 12px; background-color: #1a1a1a; padding: 8px 12px; border-radius: 8px; border-left: 4px solid #555; cursor: pointer; transition: background 0.2s, transform 0.2s; }
-    .history-item:hover { background-color: #2a2a2a; transform: translateX(4px); }
-    .history-item.green { border-left-color: #4caf50; }
-    .history-item.yellow { border-left-color: #fbc02d; }
-    .history-item.brown { border-left-color: #ef5350; }
-    .history-item.error { border-left-color: #ff8a80; }
-    .history-thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
-    .history-details { flex: 1; display: flex; flex-direction: column; font-size: 0.8rem; }
-    .history-title { font-weight: bold; color: #eee; }
-    .history-time { font-size: 0.7rem; color: #888; }
-    .history-hint { font-size: 0.68rem; color: #4fc3f7; margin-top: 2px; }
-    .meta-info { display: flex; justify-content: space-between; font-size: 0.75rem; color: #777; margin-top: 18px; padding-top: 10px; border-top: 1px solid #2c2c2c; }
-    #swipe-transition-overlay {
-      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-      pointer-events: none; z-index: 9999; display: flex; flex-direction: column;
+    :root {
+      --bg: #f4f8f5;
+      --card: #ffffff;
+      --primary: #1f6f43;
+      --primary-dark: #155130;
+      --accent: #e8f5ee;
+      --text: #1b2620;
+      --muted: #55665d;
+      --border: #d4e2d9;
+      --warn-bg: #fff8e6;
+      --warn-border: #e0b44c;
     }
-    .swipe-stripe { width: 100%; height: 100%; transform: translateX(-100%); position: absolute; top: 0; left: 0; }
-    @keyframes swipeCurtain { 0% { transform: translateX(-100%); } 50% { transform: translateX(0%); } 100% { transform: translateX(100%); } }
-    .swipe-stripe.animate { animation: swipeCurtain 0.8s cubic-bezier(0.77, 0, 0.175, 1) forwards; }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 1rem 1.25rem;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .header-inner {
+      max-width: 920px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.2rem;
+    }
+
+    .brand p {
+      margin: 0.15rem 0 0;
+      font-size: 0.85rem;
+      opacity: 0.9;
+    }
+
+    .controls-bar {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    button, select, input {
+      font: inherit;
+    }
+
+    .btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.6rem 0.95rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .btn:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-light {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 8px;
+      padding: 0.45rem 0.75rem;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    .btn-light:hover {
+      background: rgba(255, 255, 255, 0.26);
+    }
+
+    .btn-secondary {
+      background: var(--accent);
+      color: var(--primary-dark);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.55rem 0.85rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    main {
+      max-width: 920px;
+      margin: 1.25rem auto 2.5rem;
+      padding: 0 1rem;
+      display: grid;
+      gap: 1.1rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.15rem;
+      box-shadow: 0 2px 6px rgba(16, 40, 26, 0.04);
+    }
+
+    .card h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.08rem;
+      color: var(--primary-dark);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .field label {
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .field select,
+    .field input {
+      padding: 0.55rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    .helper-note {
+      background: var(--accent);
+      border-left: 4px solid var(--primary);
+      padding: 0.65rem 0.8rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
+    .preview-box {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 0.85rem;
+      text-align: center;
+      background: #fbfdfb;
+      min-height: 170px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .preview-box img {
+      max-width: 100%;
+      max-height: 210px;
+      border-radius: 8px;
+      display: none;
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-top: 0.75rem;
+    }
+
+    .result-box {
+      margin-top: 0.9rem;
+      padding: 0.9rem;
+      border-radius: 10px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+    }
+
+    .physical-panel {
+      margin-top: 0.9rem;
+      padding: 0.95rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #f9fcfa;
+      display: none;
+    }
+
+    .log-list {
+      list-style: none;
+      padding: 0;
+      margin: 0.5rem 0 0;
+      display: grid;
+      gap: 0.5rem;
+    }
+
+    .log-item {
+      padding: 0.65rem 0.8rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fbfdfb;
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .rtl {
+      direction: rtl;
+      text-align: right;
+    }
   </style>
 </head>
 <body>
-  <div id="swipe-transition-overlay">
-    <div class="swipe-stripe" id="stripe-1" style="background-color: #2196f3;"></div>
-    <div class="swipe-stripe" id="stripe-2" style="background-color: #2e7d32; animation-delay: 0.1s;"></div>
-    <div class="swipe-stripe" id="stripe-3" style="background-color: #fbc02d; animation-delay: 0.2s;"></div>
-  </div>
-  <div class="container" id="main-container">
-    <h1>🌿 Leaf Color & Health Detector</h1>
-    <p class="subtitle">AI-Powered Precision Crop Scouting System</p>
-    <div id="back-btn-container">
-      <button class="back-btn" onclick="exitInspectMode()">← Back to Main</button>
-    </div>
-    <div class="tabs">
-      <button class="tab-btn active" id="btn-upload" onclick="unlockAudio();switchTab('upload')">📁 Upload Photos</button>
-      <button class="tab-btn" id="btn-webcam" onclick="unlockAudio();switchTab('webcam')">📷 Live Camera</button>
-    </div>
-    <div class="workspace" id="workspace-layout">
-      <div class="inspect-left">
-        <div id="upload-mode" class="input-section">
-          <label for="image-input" class="custom-file-upload" onclick="unlockAudio()">Choose Photos (Multiple Allowed)</label>
-          <input type="file" id="image-input" accept="image/*" multiple onchange="handleMultipleImages(event)">
-          <div id="preview-container">
-            <span id="placeholder-text" style="color: #666; font-size: 0.9rem;">No image selected</span>
-            <img id="preview-img" style="display: none;" alt="Leaf preview">
-          </div>
-        </div>
-        <div id="webcam-mode" class="input-section" style="display: none;">
-          <div id="webcam-container"></div>
-          <button class="back-btn" id="flip-cam-btn" onclick="switchCamera()" style="margin-top: 10px; display: none;">🔄 Switch to Front Camera</button>
-        </div>
-        <div id="inspect-preview-container">
-          <img id="inspect-preview-img" alt="Inspected leaf">
-        </div>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1 id="appTitle">Leaf Color &amp; Health Detector</h1>
+        <p id="appSubtitle">Offline-ready crop guide, pigment-safe check &amp; field log</p>
       </div>
-      <div class="inspect-right">
-        <div id="status-banner" class="status-banner">Status: Ready for Inspection</div>
-        <div class="label-container" id="label-container">
-          <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-0">Green</span><span id="percent-0">0%</span></div>
-            <div class="progress-bg"><div id="fill-0" class="progress-fill" style="width: 0%; background-color: #4caf50;"></div></div>
-          </div>
-          <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-1">Yellowing</span><span id="percent-1">0%</span></div>
-            <div class="progress-bg"><div id="fill-1" class="progress-fill" style="width: 0%; background-color: #fbc02d;"></div></div>
-          </div>
-          <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-2">Brown / Discolored</span><span id="percent-2">0%</span></div>
-            <div class="progress-bg"><div id="fill-2" class="progress-fill" style="width: 0%; background-color: #ef5350;"></div></div>
-          </div>
-        </div>
-        <div class="recommendation-box" id="recommendation-box">
-          <h3>📋 Field Action Plan</h3>
-          <p id="recommendation-text">Upload or scan a leaf image to generate localized crop diagnostic recommendations.</p>
-        </div>
+      <div class="controls-bar">
+        <button type="button" class="btn-light" id="langBtn" onclick="toggleLanguage()">اردو / English</button>
+        <button type="button" class="btn-light" id="speakBtn" onclick="speakCurrentSummary()">🔊 Speaker</button>
       </div>
     </div>
-    <div class="history-section">
-      <div class="history-header">
-        <h3>📜 Scouting History Log</h3>
-        <button class="clear-btn" onclick="clearHistoryWithAnimation()">Clear Log</button>
+  </header>
+
+  <main id="mainContainer">
+    <!-- 1. Crop Selection & Pigment Bias Context -->
+    <section class="card">
+      <h2 id="secCropTitle">1. Crop &amp; Pigment Context</h2>
+      <div class="field">
+        <label for="cropSelect" id="cropLabel">Select Crop or Plant Type</label>
+        <select id="cropSelect" onchange="updateCropContext()">
+          <option value="standard">Standard Green Crop (Wheat, Rice, Spinach)</option>
+          <option value="red_cabbage">Red Cabbage / Purple Kale</option>
+          <option value="purple_basil">Purple Basil / Red Amaranth / Coleus</option>
+          <option value="young_mango">Young Mango / Rose Shoot</option>
+          <option value="variegated">Variegated Plant (Pothos, Croton, Caladium)</option>
+          <option value="unsure">Not sure / New crop</option>
+        </select>
       </div>
-      <div class="history-list" id="history-list">
-        <div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>
+      <div class="helper-note" id="cropNote"></div>
+    </section>
+
+    <!-- 2. Camera / Image Scan & Diagnosis -->
+    <section class="card">
+      <h2 id="secScanTitle">2. Leaf Scan &amp; Health Check</h2>
+      <div class="grid-2">
+        <div>
+          <div class="field">
+            <label for="leafInput" id="uploadLabel">Take Photo or Upload Leaf Image</label>
+            <input id="leafInput" type="file" accept="image/*" capture="environment" onchange="previewLeafImage(event)" />
+          </div>
+          <div class="preview-box">
+            <img id="leafPreview" alt="Selected leaf preview" />
+            <span id="previewPlaceholder">No photo selected yet — you can still test a sample scan below.</span>
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn" id="scanGreenBtn" onclick="runScan('Healthy Green Leaf')">Simulate Green Scan</button>
+            <button type="button" class="btn-secondary" id="scanPigmentBtn" onclick="runScan('Brown / Discolored Leaf')">Simulate Red/Brown Scan</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="result-box" id="scanResultBox">
+            <strong id="resultHeading">Scan Status:</strong>
+            <p id="resultText" style="margin: 0.4rem 0 0;">Choose a crop and run a scan to see health guidance.</p>
+          </div>
+
+          <!-- 3-Question Physical Check for First-Time Growers / Non-Green Foliage -->
+          <div class="physical-panel" id="physicalCheckPanel">
+            <h3 id="physTitle" style="margin: 0 0 0.6rem; font-size: 1rem;">3-Question Physical Check (Natural Color vs. Decay)</h3>
+
+            <div class="field">
+              <label for="qTouch" id="qTouchLabel">1. Touch &amp; Firmness</label>
+              <select id="qTouch">
+                <option value="firm">Firm &amp; fresh</option>
+                <option value="bad">Soft, slimy, or dry &amp; crispy</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="qPattern" id="qPatternLabel">2. Spots &amp; Edges</label>
+              <select id="qPattern">
+                <option value="even">Even color or along veins</option>
+                <option value="bad">Irregular spots, rings, or chewed edges</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="qLocation" id="qLocationLabel">3. Where It Is Growing</label>
+              <select id="qLocation">
+                <option value="normal">New top tips / normal growth</option>
+                <option value="bad">Older bottom leaves or spreading across many plants</option>
+              </select>
+            </div>
+
+            <button type="button" class="btn" id="evalBtn" onclick="evaluatePhysicalCheck()">Evaluate Physical Check</button>
+            <p id="physicalResultText" style="margin: 0.7rem 0 0; font-weight: 600;"></p>
+          </div>
+        </div>
       </div>
-    </div>
-    <div class="meta-info">
-      <span>Field Sector: A-1</span>
-      <span id="timestamp-stamp">Timestamp: --</span>
-    </div>
-  </div>
+    </section>
+
+    <!-- 3. Weather, Yield & Market Price Estimator -->
+    <section class="card">
+      <h2 id="secMarketTitle">3. Weather Note &amp; Yield / Price Estimator</h2>
+      <div class="grid-2">
+        <div>
+          <div class="field">
+            <label for="regionSelect" id="regionLabel">Area / Forecast Zone</label>
+            <select id="regionSelect" onchange="updateWeatherNote()">
+              <option value="lahore">Lahore / Central Punjab (Mild, dry breeze)</option>
+              <option value="multan">Southern Plains (Warm, sunny conditions)</option>
+              <option value="pothohar">Pothohar / Northern Hills (Cooler mornings)</option>
+            </select>
+          </div>
+          <div class="helper-note" id="weatherNote"></div>
+        </div>
+
+        <div>
+          <div class="field">
+            <label for="acresInput" id="acresLabel">Plot Size (Acres)</label>
+            <input id="acresInput" type="number" min="0.1" step="0.1" value="1" oninput="updateEstimator()" />
+          </div>
+          <div class="field">
+            <label for="rateInput" id="rateLabel">Estimated Rate per Maund / Unit (PKR)</label>
+            <input id="rateInput" type="number" min="100" step="50" value="3500" oninput="updateEstimator()" />
+          </div>
+          <div class="helper-note" id="estimateOutput"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Scouting Log -->
+    <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+        <h2 id="secLogTitle" style="margin: 0;">4. Field Scouting Log</h2>
+        <button type="button" class="btn-secondary" id="clearLogBtn" onclick="clearScoutingLog()">Clear Log</button>
+      </div>
+      <ul class="log-list" id="scoutingLogList"></ul>
+    </section>
+  </main>
+
   <script>
-    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/v_CX5dkmk/";
-    let model = null;
-    let isWebcamActive = false;
-    let isSwitchingCamera = false;
-    let currentFacingMode = "environment";
-    let videoElement = null;
-    let mediaStream = null;
-    let audioCtx = null;
-    let audioReady = false;
-    let bgNodes = [];
+    let currentLang = "en";
+    let lastSpokenText = "";
 
-    const recommendations = {
-      "Green": "🟢 <strong>Optimal Health:</strong> Crop exhibits healthy chlorophyll levels. Maintain standard irrigation and fertilization schedules.",
-      "Yellowing": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
-      "Brown_Discolored": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
-      "Yellow": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
-      "Brown": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
-      "Not_A_Leaf": "⚠️ <strong>Invalid Input:</strong> No plant leaf detected in this image. Please upload a clear photo or scan of an agricultural leaf for analysis."
-    };
-
-    function unlockAudio() {
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const start = () => {
-          audioReady = true;
-          startSoftBackground();
-        };
-        if (audioCtx.state === "suspended") {
-          audioCtx.resume().then(start).catch(start);
-        } else {
-          start();
-        }
-      } catch (e) {}
-    }
-
-    function startSoftBackground() {
-      if (!audioCtx || bgNodes.length) return;
-      try {
-        const master = audioCtx.createGain();
-        master.gain.value = 0.018;
-        master.connect(audioCtx.destination);
-
-        const freqs = [130.8, 164.8, 196, 246.9];
-        freqs.forEach((freq, i) => {
-          const osc = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          osc.type = "sine";
-          osc.frequency.value = freq;
-          g.gain.value = 0.25 + i * 0.05;
-          osc.connect(g);
-          g.connect(master);
-          osc.start();
-          bgNodes.push(osc);
-        });
-      } catch (e) {}
-    }
-
-    function playWhoosh() {
-      if (!audioCtx || audioCtx.state !== "running") return;
-      try {
-        const t = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(180, t);
-        osc.frequency.exponentialRampToValueAtTime(2200, t + 0.06);
-        osc.frequency.exponentialRampToValueAtTime(120, t + 0.22);
-        gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(0.7, t + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(t);
-        osc.stop(t + 0.28);
-      } catch (e) {}
-    }
-
-    function playSwipeWhoosh() {
-      if (!audioCtx || audioCtx.state !== "running") return;
-      try {
-        const t = audioCtx.currentTime;
-        // Main whoosh
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(350, t);
-        osc.frequency.exponentialRampToValueAtTime(90, t + 0.35);
-        gain.gain.setValueAtTime(0.4, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(t);
-        osc.stop(t + 0.42);
-
-        // Soft trailing tone ("bue" style)
-        const osc2 = audioCtx.createOscillator();
-        const gain2 = audioCtx.createGain();
-        osc2.type = "sine";
-        osc2.frequency.setValueAtTime(220, t + 0.08);
-        gain2.gain.setValueAtTime(0, t);
-        gain2.gain.linearRampToValueAtTime(0.15, t + 0.12);
-        gain2.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-        osc2.connect(gain2);
-        gain2.connect(audioCtx.destination);
-        osc2.start(t);
-        osc2.stop(t + 0.55);
-      } catch (e) {}
-    }
-
-    document.addEventListener("click", unlockAudio);
-    document.addEventListener("DOMContentLoaded", function() {
-      setTimeout(unlockAudio, 300);
-    });
-
-    async function ensureModelLoaded() {
-      if (!model) {
-        try {
-          const banner = document.getElementById('status-banner');
-          banner.className = 'status-banner';
-          banner.textContent = '⌛ Loading AI Model from Cloud...';
-          model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
-          banner.className = 'status-banner status-green';
-          banner.textContent = '🟢 Model Loaded - Ready for Scan';
-        } catch (err) {
-          console.error("Model load error:", err);
-          const banner = document.getElementById('status-banner');
-          banner.className = 'status-banner status-error';
-          banner.textContent = '❌ Error: ' + err.message;
-        }
-      }
-    }
-
-    async function switchTab(mode) {
-      if (mode === 'upload') {
-        document.getElementById('upload-mode').style.display = 'flex';
-        document.getElementById('webcam-mode').style.display = 'none';
-        document.getElementById('btn-upload').classList.add('active');
-        document.getElementById('btn-webcam').classList.remove('active');
-        stopWebcam();
-      } else {
-        document.getElementById('upload-mode').style.display = 'none';
-        document.getElementById('webcam-mode').style.display = 'flex';
-        document.getElementById('btn-webcam').classList.add('active');
-        document.getElementById('btn-upload').classList.remove('active');
-        await startWebcam();
-      }
-    }
-
-    async function handleMultipleImages(event) {
-      const files = event.target.files;
-      if (!files || files.length === 0) return;
-      await ensureModelLoaded();
-      if (!model) return;
-      for (let i = 0; i < files.length; i++) {
-        await processAndLogFile(files[i]);
-      }
-      event.target.value = "";
-    }
-
-    function processAndLogFile(file) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-          const imgSrc = e.target.result;
-          const tempImg = new Image();
-          tempImg.src = imgSrc;
-          tempImg.onload = async function() {
-            const imgElement = document.getElementById("preview-img");
-            const placeholder = document.getElementById("placeholder-text");
-            imgElement.src = imgSrc;
-            imgElement.style.display = "block";
-            placeholder.style.display = "none";
-            const preds = await model.predict(tempImg);
-            const res = parsePredictions(preds);
-            updateTimestamp();
-            addToHistory(imgSrc, res.topClass, res.probabilities);
-            if (res.topClass !== "Not_A_Leaf") playWhoosh();
-            else playSwipeWhoosh();
-            resolve();
-          };
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function stopCameraStream() {
-      if (mediaStream) {
-        mediaStream.getTracks().forEach(track => track.stop());
-        mediaStream = null;
-      }
-      if (videoElement) videoElement.srcObject = null;
-    }
-
-    function updateFlipButton() {
-      const flipBtn = document.getElementById("flip-cam-btn");
-      if (!flipBtn) return;
-      flipBtn.textContent = (currentFacingMode === "environment") ? "🔄 Switch to Front Camera" : "🔄 Switch to Rear Camera";
-    }
-
-    function updateCameraBadge() {
-      let badge = document.getElementById("camera-badge");
-      if (!badge) {
-        badge = document.createElement("div");
-        badge.id = "camera-badge";
-        badge.className = "camera-badge";
-        document.getElementById("webcam-container").appendChild(badge);
-      }
-      badge.textContent = (currentFacingMode === "environment") ? "REAR CAMERA" : "FRONT CAMERA";
-    }
-
-    async function startWebcam() {
-      await ensureModelLoaded();
-      if (!model) return;
-      isWebcamActive = false;
-      stopCameraStream();
-      const container = document.getElementById("webcam-container");
-      container.innerHTML = "";
-      videoElement = document.createElement("video");
-      videoElement.setAttribute("playsinline", "");
-      videoElement.setAttribute("webkit-playsinline", "");
-      videoElement.autoplay = true;
-      videoElement.muted = true;
-      videoElement.style.transform = (currentFacingMode === "user") ? "scaleX(-1)" : "none";
-      container.appendChild(videoElement);
-      let stream = null;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: currentFacingMode } }, audio: false });
-      } catch (err) {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        } catch (fallbackErr) {
-          alert("Could not access camera. Please check your browser permissions.");
-          return;
-        }
-      }
-      mediaStream = stream;
-      videoElement.srcObject = stream;
-      try { await videoElement.play(); } catch (e) {}
-      container.style.display = "flex";
-      isWebcamActive = true;
-      updateCameraBadge();
-      const flipBtn = document.getElementById("flip-cam-btn");
-      if (flipBtn) flipBtn.style.display = "inline-flex";
-      updateFlipButton();
-      window.requestAnimationFrame(webcamLoop);
-    }
-
-    async function switchCamera() {
-      if (isSwitchingCamera) return;
-      isSwitchingCamera = true;
-      currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
-      updateFlipButton();
-      await startWebcam();
-      isSwitchingCamera = false;
-    }
-
-    function stopWebcam() {
-      isWebcamActive = false;
-      stopCameraStream();
-      document.getElementById("webcam-container").style.display = "none";
-      const flipBtn = document.getElementById("flip-cam-btn");
-      if (flipBtn) flipBtn.style.display = "none";
-    }
-
-    async function webcamLoop() {
-      if (!isWebcamActive) return;
-      if (videoElement && videoElement.readyState >= 2) {
-        const preds = await model.predict(videoElement);
-        const res = parsePredictions(preds);
-        if (res.topClass !== "Not_A_Leaf") playWhoosh();
-        else playSwipeWhoosh();
-      }
-      if (isWebcamActive) window.requestAnimationFrame(webcamLoop);
-    }
-
-    function parsePredictions(predictions) {
-      let highestProb = 0;
-      let topClass = "";
-      const probabilities = {};
-      predictions.forEach((p) => {
-        const percentage = Math.round(p.probability * 100);
-        probabilities[p.className] = percentage;
-        if (p.probability > highestProb) {
-          highestProb = p.probability;
-          topClass = p.className;
-        }
-      });
-      if (topClass === "Not_A_Leaf" || (probabilities["Not_A_Leaf"] && probabilities["Not_A_Leaf"] >= 30)) {
-        updateInvalidUI();
-        return { topClass: "Not_A_Leaf", probabilities };
-      }
-      const plantProbabilities = {};
-      let plantHighestProb = 0;
-      let plantTopClass = "Green";
-      for (const [cls, pct] of Object.entries(probabilities)) {
-        if (cls !== "Not_A_Leaf") {
-          plantProbabilities[cls] = pct;
-          if (pct > plantHighestProb) {
-            plantHighestProb = pct;
-            plantTopClass = cls;
-          }
-        }
-      }
-      let statusClass = plantTopClass;
-      if (plantProbabilities["Brown_Discolored"] && plantProbabilities["Brown_Discolored"] >= 30) statusClass = "Brown_Discolored";
-      else if (plantProbabilities["Brown"] && plantProbabilities["Brown"] >= 30) statusClass = "Brown";
-      updateUI(statusClass, plantProbabilities);
-      return { topClass: statusClass, probabilities: plantProbabilities };
-    }
-
-    function updateInvalidUI() {
-      const banner = document.getElementById('status-banner');
-      const recText = document.getElementById('recommendation-text');
-      banner.className = 'status-banner status-error';
-      banner.textContent = '⚠️ STATUS: INVALID INPUT (Not a Leaf)';
-      for (let i = 0; i < 3; i++) {
-        const classLabel = document.getElementById(`class-${i}`);
-        const percentLabel = document.getElementById(`percent-${i}`);
-        const fillBar = document.getElementById(`fill-${i}`);
-        if (classLabel && percentLabel && fillBar) {
-          classLabel.textContent = "---";
-          percentLabel.textContent = "0%";
-          fillBar.style.width = "0%";
-        }
-      }
-      recText.innerHTML = recommendations["Not_A_Leaf"];
-    }
-
-    function updateUI(topClass, probabilities) {
-      const colorMap = { "Green": "#4caf50", "Yellowing": "#fbc02d", "Yellow": "#fbc02d", "Brown_Discolored": "#ef5350", "Brown": "#ef5350" };
-      let index = 0;
-      for (const [className, percent] of Object.entries(probabilities)) {
-        const classLabel = document.getElementById(`class-${index}`);
-        const percentLabel = document.getElementById(`percent-${index}`);
-        const fillBar = document.getElementById(`fill-${index}`);
-        if (classLabel && percentLabel && fillBar) {
-          classLabel.textContent = className;
-          percentLabel.textContent = percent + "%";
-          fillBar.style.width = percent + "%";
-          if (colorMap[className]) fillBar.style.backgroundColor = colorMap[className];
-        }
-        index++;
-      }
-      updateDiagnosisUI(topClass);
-    }
-
-    function updateDiagnosisUI(className) {
-      const banner = document.getElementById('status-banner');
-      const recText = document.getElementById('recommendation-text');
-      if (className === 'Green') {
-        banner.className = 'status-banner status-green';
-        banner.textContent = '🟢 STATUS: HEALTHY CROP';
-      } else if (className.includes('Yellow')) {
-        banner.className = 'status-banner status-yellow';
-        banner.textContent = '🟡 STATUS: ATTENTION REQUIRED';
-      } else if (className.includes('Brown') || className.includes('Discolored')) {
-        banner.className = 'status-banner status-brown';
-        banner.textContent = '🔴 STATUS: HIGH RISK / STRESSED';
-      } else if (className === 'Not_A_Leaf') {
-        banner.className = 'status-banner status-error';
-        banner.textContent = '⚠️ STATUS: INVALID INPUT';
-      }
-      if (recommendations[className]) recText.innerHTML = recommendations[className];
-    }
-
-    function updateTimestamp() {
-      const now = new Date();
-      document.getElementById('timestamp-stamp').textContent = 'Timestamp: ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    }
-
-    function addToHistory(imageSrc, topClass, probabilities) {
-      const emptyMsg = document.getElementById("empty-history-msg");
-      if (emptyMsg) emptyMsg.style.display = "none";
-      const historyList = document.getElementById("history-list");
-      const percent = probabilities[topClass] || 0;
-      const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      let themeClass = "brown";
-      if (topClass === 'Green') themeClass = "green";
-      else if (topClass.includes('Yellow')) themeClass = "yellow";
-      else if (topClass === 'Not_A_Leaf') themeClass = "error";
-      const item = document.createElement("div");
-      item.className = `history-item ${themeClass}`;
-      item.innerHTML = `
-        <img src="${imageSrc}" class="history-thumb" alt="Thumbnail">
-        <div class="history-details">
-          <span class="history-title">${topClass} (${percent}%)</span>
-          <span class="history-time">${timeString} • Sector A-1</span>
-          <span class="history-hint">🔍 Click to inspect side-by-side</span>
-        </div>
-      `;
-      item.addEventListener("click", () => {
-        stopWebcam();
-        const container = document.getElementById("main-container");
-        const inspectImg = document.getElementById("inspect-preview-img");
-        container.classList.add("inspect-mode");
-        inspectImg.src = imageSrc;
-        if (topClass === 'Not_A_Leaf') updateInvalidUI();
-        else updateUI(topClass, probabilities);
-      });
-      historyList.prepend(item);
-    }
-
-    function exitInspectMode() {
-      document.getElementById("main-container").classList.remove("inspect-mode");
-    }
-
-    function clearHistoryWithAnimation() {
-      playWhoosh();
-      setTimeout(playWhoosh, 80);
-      const stripes = [document.getElementById('stripe-1'), document.getElementById('stripe-2'), document.getElementById('stripe-3')];
-      stripes.forEach(stripe => {
-        stripe.classList.remove('animate');
-        void stripe.offsetWidth;
-        stripe.classList.add('animate');
-      });
-      setTimeout(() => {
-        document.getElementById("history-list").innerHTML = `<div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>`;
-        const imgElement = document.getElementById("preview-img");
-        const placeholder = document.getElementById("placeholder-text");
-        imgElement.style.display = "none";
-        imgElement.src = "";
-        placeholder.style.display = "block";
-        const banner = document.getElementById('status-banner');
-        banner.className = 'status-banner';
-        banner.textContent = 'Status: Ready for Inspection';
-        for (let i = 0; i < 3; i++) {
-          const classLabel = document.getElementById(`class-${i}`);
-          const percentLabel = document.getElementById(`percent-${i}`);
-          const fillBar = document.getElementById(`fill-${i}`);
-          if (classLabel && percentLabel && fillBar) {
-            classLabel.textContent = i === 0 ? "Green" : (i === 1 ? "Yellowing" : "Brown / Discolored");
-            percentLabel.textContent = "0%";
-            fillBar.style.width = "0%";
-            fillBar.style.backgroundColor = "#4caf50";
-          }
-        }
-        document.getElementById('recommendation-text').innerHTML = "Upload or scan a leaf image to generate localized crop diagnostic recommendations.";
-        document.getElementById('timestamp-stamp').textContent = 'Timestamp: --';
-        exitInspectMode();
-      }, 400);
-    }
-  </script>
-</body>
-</html>
+    const cropLookup = {
+      standard: {
+        enLabel: "Standard Green Crop (Wheat, Rice, Spinach)",
+        urLabel: "عام سبز فصل (گندم، چاول، پالک)",
+        pigmentSafe: false,
+        enNote: "Expect mainly green foliage. Yellowing or brown patches may signal nutrient stress or disease.",
+        urNote: "عام طور پر پتے سبز ہونے چاہئیں۔ پیلا یا بھورا پن غذائی کمی یا بیماری کی علامت ہو سکتا ہے۔"
+      },
+      red_cabbage: {
+        enLabel: "Red Cabbage / Purple Kale",
+        urLabel: "لال بند گوبھی / جامنی کیلے",
+        pigmentSafe: true,
+        enNote: "Deep red or purple color comes from natural anthocyanins. Check firmness and spots rather than color alone.",
+        urNote: "گہرا سرخ یا جامنی رنگ قدرتی اینتھوسیانین کی وجہ سے ہوتا ہے۔ صرف رنگ کے بجائے پتے کی مضبوطی اور دھبے دیکھیں۔"
+      },
+      purple_basil: {
+        enLabel: "Purple Basil / Red Amaranth / Coleus",
+        urLabel: "جامنی تلسی / سرخ چولائی / کولیس",
+        pigmentSafe: true,
+        enNote: "Naturally purple or red leaves are normal for these plants. Watch for slimy rot or spreading lesions.",
+        urNote: "ان پودوں میں جامنی یا سرخ پتے قدرتی ہیں۔ گلن یا پھیلتے ہوئے دھبوں پر نظر رکھیں۔"
+      },
+      young_mango: {
+        enLabel: "Young Mango / Rose Shoot",
+        urLabel: "آم یا گلاب کی نئی کونپل",
+        pigmentSafe: true,
+        enNote: "New young shoots often start reddish or bronze before maturing into green leaves.",
+        urNote: "نئی کونپلیں اکثر سبز ہونے سے پہلے سرخ یا کانسی رنگ کی ہوتی ہیں۔"
+      },
+      variegated: {
+        enLabel: "Variegated Plant (Pothos, Croton, Caladium)",
+        urLabel: "دھاری دار پودا (پوتھوس، کروٹن، کیلاڈیم)",
+        pigmentSafe: true,
+        enNote:
