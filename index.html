@@ -1,759 +1,615 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leaf Color &amp; Health Detector</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#28a745" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leaf Color & Health Detector - AgTech AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
   <style>
-    :root {
-      --bg-page: #0c0e12;
-      --panel: #161920;
-      --panel-soft: #1d222b;
-      --border: #2c3340;
-      --text: #f3f6fa;
-      --muted: #9aa5b4;
-      --green: #2ea043;
-      --green-bright: #3fb950;
-      --blue: #1da1f2;
-      --blue-bright: #38bdf8;
-      --yellow: #eab308;
-      --brown: #d97706;
-      --red: #ef4444;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background-color: #121212; color: #e0e0e0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; overflow-x: hidden; }
+    .container { background-color: #1e1e1e; border-radius: 16px; padding: 24px; max-width: 580px; width: 100%; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); transition: max-width 0.4s ease; position: relative; z-index: 10; }
 
-    * {
-      box-sizing: border-box;
-    }
+    .container.inspect-mode { max-width: 760px; }
+    .container.inspect-mode .tabs,
+    .container.inspect-mode #upload-mode,
+    .container.inspect-mode #webcam-mode { display: none !important; }
 
-    body {
-      margin: 0;
-      padding: 1.5rem 1rem 3rem;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg-page);
-      color: var(--text);
-      display: flex;
-      justify-content: center;
-      min-height: 100vh;
-    }
+    .container.inspect-mode .workspace { display: flex; gap: 20px; align-items: stretch; margin-bottom: 20px; }
+    .container.inspect-mode .inspect-left { flex: 1; display: flex; flex-direction: column; }
+    .container.inspect-mode .inspect-right { flex: 1.2; display: flex; flex-direction: column; justify-content: center; }
+    .container.inspect-mode #inspect-preview-container { display: flex !important; width: 100%; height: 260px; background-color: #121212; border: 2px solid #333; border-radius: 12px; justify-content: center; align-items: center; overflow: hidden; position: relative; }
+    .container.inspect-mode #inspect-preview-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+    .container.inspect-mode #back-btn-container { display: block !important; margin-bottom: 16px; }
 
-    .app-shell {
-      width: 100%;
-      max-width: 540px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 1.4rem 1.35rem 1.6rem;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-    }
+    #inspect-preview-container, #back-btn-container { display: none; }
 
-    .header {
-      text-align: center;
-      margin-bottom: 1.15rem;
-    }
+    h1 { font-size: 1.5rem; text-align: center; margin-bottom: 6px; color: #ffffff; }
+    p.subtitle { text-align: center; font-size: 0.85rem; color: #a0a0a0; margin-bottom: 20px; }
 
-    .header h1 {
-      margin: 0;
-      font-size: 1.5rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.45rem;
-    }
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+    .tab-btn { flex: 1; padding: 12px; border: none; background-color: #2c2c2c; color: #a0a0a0; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.95rem; transition: all 0.2s; }
+    .tab-btn.active { background-color: #2e7d32; color: #ffffff; }
 
-    .header p {
-      margin: 0.3rem 0 0;
-      font-size: 0.88rem;
-      color: var(--muted);
-    }
+    .input-section { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; width: 100%; }
+    .custom-file-upload { display: inline-block; padding: 12px 24px; cursor: pointer; background-color: #2196f3; color: white; border-radius: 8px; font-weight: 600; margin-bottom: 16px; width: 100%; text-align: center; }
+    input[type="file"] { display: none; }
 
-    .utility-row {
-      display: flex;
-      justify-content: center;
-      gap: 0.5rem;
-      margin-top: 0.75rem;
-      flex-wrap: wrap;
-    }
+    #preview-container { width: 100%; height: 260px; background-color: #121212; border: 2px dashed #333; border-radius: 12px; display: flex; justify-content: center; align-items: center; overflow: hidden; position: relative; }
+    #preview-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+    #webcam-container { display: none; width: 100%; height: 260px; background-color: #121212; border-radius: 12px; overflow: hidden; justify-content: center; align-items: center; position: relative; }
+    #webcam-container video { width: 100%; height: 100%; object-fit: cover; }
 
-    .pill-btn {
-      background: var(--panel-soft);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 0.35rem 0.8rem;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
+    .camera-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.55); color: #fff; font-size: 0.7rem; font-weight: 700; padding: 4px 10px; border-radius: 6px; pointer-events: none; z-index: 5; }
 
-    .pill-btn:hover {
-      border-color: #4b5563;
-      background: #252b37;
-    }
+    .back-btn { background: #2c2c2c; border: 1px solid #444; color: #fff; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s; }
+    .back-btn:hover { background-color: #383838; }
 
-    .pill-btn.active {
-      border-color: var(--green-bright);
-      color: #86efac;
-    }
+    .status-banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-weight: 700; text-align: center; font-size: 0.95rem; background-color: rgba(255,255,255,0.05); color: #aaa; border: 1px solid #333; transition: all 0.3s ease; }
+    .status-green { background-color: rgba(46, 125, 50, 0.25); color: #81c784; border: 1px solid #2e7d32; }
+    .status-yellow { background-color: rgba(251, 192, 45, 0.25); color: #fff176; border: 1px solid #fbc02d; }
+    .status-brown { background-color: rgba(211, 47, 47, 0.25); color: #e57373; border: 1px solid #d32f2f; }
+    .status-error { background-color: rgba(211, 47, 47, 0.3); color: #ff8a80; border: 1px solid #d32f2f; font-size: 0.85rem; }
 
-    .mode-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.7rem;
-      margin-bottom: 0.7rem;
-    }
+    .label-container { margin-bottom: 20px; }
+    .bar-wrapper { margin-bottom: 12px; }
+    .bar-info { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; }
+    .progress-bg { background-color: #2c2c2c; border-radius: 6px; height: 10px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background-color: #4caf50; border-radius: 6px; transition: width 0.4s ease; }
 
-    .btn-upload {
-      background: var(--green);
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 0.75rem 0.9rem;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.4rem;
-    }
+    .recommendation-box { background-color: #282828; border-left: 4px solid #2196f3; border-radius: 8px; padding: 14px; font-size: 0.88rem; line-height: 1.45; margin-bottom: 20px; }
+    .recommendation-box h3 { font-size: 0.95rem; color: #ffffff; margin-bottom: 6px; }
 
-    .btn-upload:hover {
-      background: var(--green-bright);
-    }
+    .history-section { background-color: #252525; border-radius: 10px; padding: 16px; border: 1px solid #333; }
+    .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .history-header h3 { font-size: 0.95rem; color: #ffffff; }
+    .clear-btn { background: none; border: 1px solid #555; color: #aaa; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+    .clear-btn:hover { background-color: #333; color: #fff; }
 
-    .btn-camera {
-      background: var(--panel-soft);
-      color: #cbd5e1;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.75rem 0.9rem;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 0.4rem;
-    }
+    .history-list { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .history-item { display: flex; align-items: center; gap: 12px; background-color: #1a1a1a; padding: 8px 12px; border-radius: 8px; border-left: 4px solid #555; cursor: pointer; transition: background 0.2s, transform 0.2s; }
+    .history-item:hover { background-color: #2a2a2a; transform: translateX(4px); }
+    .history-item.green { border-left-color: #4caf50; }
+    .history-item.yellow { border-left-color: #fbc02d; }
+    .history-item.brown { border-left-color: #ef5350; }
+    .history-item.error { border-left-color: #ff8a80; }
+    .history-thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
+    .history-details { flex: 1; display: flex; flex-direction: column; font-size: 0.8rem; }
+    .history-title { font-weight: bold; color: #eee; }
+    .history-time { font-size: 0.7rem; color: #888; }
+    .history-hint { font-size: 0.68rem; color: #4fc3f7; margin-top: 2px; }
 
-    .btn-camera:hover {
-      background: #252b37;
-      color: #fff;
-    }
+    .meta-info { display: flex; justify-content: space-between; font-size: 0.75rem; color: #777; margin-top: 18px; padding-top: 10px; border-top: 1px solid #2c2c2c; }
 
-    .btn-choose {
-      width: 100%;
-      background: var(--blue);
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 0.78rem 1rem;
-      font-size: 0.96rem;
-      font-weight: 600;
-      cursor: pointer;
-      margin-bottom: 0.95rem;
-    }
-
-    .btn-choose:hover {
-      background: var(--blue-bright);
-    }
-
-    .crop-box {
-      background: var(--panel-soft);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.7rem 0.85rem;
-      margin-bottom: 0.95rem;
-    }
-
-    .crop-box label {
-      display: block;
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-bottom: 0.35rem;
-      font-weight: 600;
-    }
-
-    .crop-box select,
-    .check-card select {
-      width: 100%;
-      background: #11141a;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.52rem 0.65rem;
-      font-size: 0.9rem;
-    }
-
-    .crop-hint {
-      margin: 0.45rem 0 0;
-      font-size: 0.8rem;
-      color: #93c5fd;
-    }
-
-    .dropzone {
-      border: 1.5px dashed #374151;
-      border-radius: 12px;
-      background: #12151c;
-      min-height: 230px;
+    #swipe-transition-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      pointer-events: none;
+      z-index: 9999;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 0.9rem;
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.92rem;
-      margin-bottom: 0.95rem;
     }
-
-    .dropzone img {
-      max-width: 100%;
-      max-height: 240px;
-      border-radius: 8px;
-      display: none;
-    }
-
-    .status-bar {
-      background: var(--panel-soft);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.72rem 1rem;
-      text-align: center;
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #e2e8f0;
-      margin-bottom: 0.65rem;
-    }
-
-    .leaf-check-pill {
-      display: inline-block;
-      margin-bottom: 0.9rem;
-      font-size: 0.8rem;
-      font-weight: 600;
-      padding: 0.25rem 0.7rem;
-      border-radius: 999px;
-      background: #12151c;
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-
-    .leaf-check-pill.is-leaf {
-      border-color: #2ea043;
-      color: #86efac;
-    }
-
-    .leaf-check-pill.not-leaf {
-      border-color: var(--red);
-      color: #fca5a5;
-    }
-
-    .meter {
-      margin-bottom: 0.8rem;
-    }
-
-    .meter-top {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.88rem;
-      margin-bottom: 0.32rem;
-      color: #e2e8f0;
-    }
-
-    .meter-track {
-      height: 8px;
-      background: #262c38;
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .meter-fill {
+    .swipe-stripe {
+      width: 100%;
       height: 100%;
-      width: 0%;
-      border-radius: 999px;
-      transition: width 0.35s ease;
+      transform: translateX(-100%);
+      position: absolute;
+      top: 0; left: 0;
     }
-
-    .fill-green { background: var(--green-bright); }
-    .fill-yellow { background: var(--yellow); }
-    .fill-brown { background: var(--brown); }
-
-    .demo-triggers {
-      display: flex;
-      gap: 0.5rem;
-      margin: 0.9rem 0 0.4rem;
-      flex-wrap: wrap;
+    @keyframes swipeCurtain {
+      0% { transform: translateX(-100%); }
+      50% { transform: translateX(0%); }
+      100% { transform: translateX(100%); }
     }
-
-    .check-card {
-      display: none;
-      background: #1b212c;
-      border: 1px solid #3b82f6;
-      border-radius: 12px;
-      padding: 0.95rem;
-      margin-top: 0.9rem;
-    }
-
-    .check-card h3 {
-      margin: 0 0 0.65rem;
-      font-size: 0.96rem;
-      color: #7dd3fc;
-    }
-
-    .q-block {
-      margin-bottom: 0.65rem;
-    }
-
-    .q-block label {
-      display: block;
-      font-size: 0.83rem;
-      color: #cbd5e1;
-      margin-bottom: 0.25rem;
-    }
-
-    .check-verdict {
-      margin-top: 0.65rem;
-      font-size: 0.86rem;
-      font-weight: 600;
-      color: #86efac;
-    }
-
-    .log-section {
-      margin-top: 1.1rem;
-      padding-top: 0.9rem;
-      border-top: 1px solid var(--border);
-    }
-
-    .log-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.5rem;
-    }
-
-    .log-header span {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--muted);
-    }
-
-    .log-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      gap: 0.4rem;
-      font-size: 0.82rem;
-    }
-
-    .log-item {
-      background: #12151c;
-      border: 1px solid #252b37;
-      border-radius: 8px;
-      padding: 0.45rem 0.65rem;
-      display: flex;
-      justify-content: space-between;
-      gap: 0.5rem;
-      color: #cbd5e1;
-    }
-
-    .rtl {
-      direction: rtl;
-      text-align: right;
+    .swipe-stripe.animate {
+      animation: swipeCurtain 0.8s cubic-bezier(0.77, 0, 0.175, 1) forwards;
     }
   </style>
 </head>
 <body>
-  <div class="app-shell" id="appShell">
-    <div class="header">
-      <h1 id="titleEl">🌿 Leaf Color &amp; Health Detector</h1>
-      <p id="subtitleEl">AI-Powered Precision Crop Scouting System</p>
-      <div class="utility-row">
-        <button type="button" class="pill-btn" onclick="toggleLang()">اردو / English</button>
-        <button type="button" class="pill-btn" onclick="speakSummary()">🔊 Speaker</button>
-        <button type="button" class="pill-btn active" id="sfxBtn" onclick="toggleSfx()">🎵 SFX: On</button>
+
+  <div id="swipe-transition-overlay">
+    <div class="swipe-stripe" id="stripe-1" style="background-color: #2196f3; animation-delay: 0s;"></div>
+    <div class="swipe-stripe" id="stripe-2" style="background-color: #2e7d32; animation-delay: 0.1s;"></div>
+    <div class="swipe-stripe" id="stripe-3" style="background-color: #fbc02d; animation-delay: 0.2s;"></div>
+  </div>
+
+  <div class="container" id="main-container">
+    <h1>🌿 Leaf Color & Health Detector</h1>
+    <p class="subtitle">AI-Powered Precision Crop Scouting System</p>
+
+    <div id="back-btn-container">
+      <button class="back-btn" onclick="exitInspectMode()">← Back to Main</button>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="btn-upload" onclick="switchTab('upload')">📁 Upload Photos</button>
+      <button class="tab-btn" id="btn-webcam" onclick="switchTab('webcam')">📷 Live Camera</button>
+    </div>
+
+    <div class="workspace" id="workspace-layout">
+      <div class="inspect-left">
+        <div id="upload-mode" class="input-section">
+          <label for="image-input" class="custom-file-upload">Choose Photos (Multiple Allowed)</label>
+          <input type="file" id="image-input" accept="image/*" multiple onchange="handleMultipleImages(event)">
+          <div id="preview-container">
+            <span id="placeholder-text" style="color: #666; font-size: 0.9rem;">No image selected</span>
+            <img id="preview-img" style="display: none;" alt="Leaf preview">
+          </div>
+        </div>
+
+        <div id="webcam-mode" class="input-section" style="display: none;">
+          <div id="webcam-container"></div>
+          <button class="back-btn" id="flip-cam-btn" onclick="switchCamera()" style="margin-top: 10px; display: none;">🔄 Switch to Front Camera</button>
+        </div>
+
+        <div id="inspect-preview-container">
+          <img id="inspect-preview-img" alt="Inspected leaf">
+        </div>
+      </div>
+
+      <div class="inspect-right">
+        <div id="status-banner" class="status-banner">
+          Status: Ready for Inspection
+        </div>
+
+        <div class="label-container" id="label-container">
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-0">Green</span><span id="percent-0">0%</span></div>
+            <div class="progress-bg"><div id="fill-0" class="progress-fill" style="width: 0%; background-color: #4caf50;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-1">Yellowing</span><span id="percent-1">0%</span></div>
+            <div class="progress-bg"><div id="fill-1" class="progress-fill" style="width: 0%; background-color: #fbc02d;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-2">Brown / Discolored</span><span id="percent-2">0%</span></div>
+            <div class="progress-bg"><div id="fill-2" class="progress-fill" style="width: 0%; background-color: #ef5350;"></div></div>
+          </div>
+        </div>
+
+        <div class="recommendation-box" id="recommendation-box">
+          <h3>📋 Field Action Plan</h3>
+          <p id="recommendation-text">Upload or scan a leaf image to generate localized crop diagnostic recommendations.</p>
+        </div>
       </div>
     </div>
 
-    <div class="mode-grid">
-      <button type="button" class="btn-upload" onclick="document.getElementById('fileInput').click()">
-        📁 <span id="uploadBtnText">Upload Photos</span>
-      </button>
-      <button type="button" class="btn-camera" onclick="document.getElementById('cameraInput').click()">
-        📷 <span id="cameraBtnText">Live Camera</span>
-      </button>
-    </div>
-
-    <input id="fileInput" type="file" accept="image/*" multiple hidden onchange="handleFiles(event)" />
-    <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden onchange="handleFiles(event)" />
-
-    <button type="button" class="btn-choose" id="chooseBtnText" onclick="document.getElementById('fileInput').click()">
-      Choose Photos (Multiple Allowed)
-    </button>
-
-    <div class="crop-box">
-      <label for="cropSelect" id="cropLabel">Crop / Foliage Type (Pigment-Safe Context)</label>
-      <select id="cropSelect" onchange="updateCropHint()">
-        <option value="standard">Standard Green Crop (Wheat, Rice, Spinach)</option>
-        <option value="red_cabbage">Red Cabbage / Purple Kale</option>
-        <option value="purple_basil">Purple Basil / Red Amaranth / Coleus</option>
-        <option value="young_mango">Young Mango / Rose Shoot</option>
-        <option value="variegated">Variegated Plant (Pothos, Croton, Caladium)</option>
-        <option value="unsure">Not sure / New crop</option>
-      </select>
-      <p class="crop-hint" id="cropHint"></p>
-    </div>
-
-    <div class="dropzone" id="dropzone">
-      <img id="previewImg" alt="Leaf preview" />
-      <span id="noImgText">No image selected</span>
-    </div>
-
-    <div class="status-bar" id="statusBar">Status: Ready for Inspection</div>
-    <div style="text-align: center;">
-      <span class="leaf-check-pill" id="leafBadge">Subject: Waiting for image</span>
-    </div>
-
-    <div class="meter">
-      <div class="meter-top"><span id="lblGreen">Green</span><span id="pctGreen">0%</span></div>
-      <div class="meter-track"><div class="meter-fill fill-green" id="barGreen"></div></div>
-    </div>
-
-    <div class="meter">
-      <div class="meter-top"><span id="lblYellow">Yellowing</span><span id="pctYellow">0%</span></div>
-      <div class="meter-track"><div class="meter-fill fill-yellow" id="barYellow"></div></div>
-    </div>
-
-    <div class="meter">
-      <div class="meter-top"><span id="lblBrown">Brown / Discolored</span><span id="pctBrown">0%</span></div>
-      <div class="meter-track"><div class="meter-fill fill-brown" id="barBrown"></div></div>
-    </div>
-
-    <!-- Sample scan buttons for quick testing before hooking Teachable Machine -->
-    <div class="demo-triggers">
-      <button type="button" class="pill-btn" onclick="applyPrediction(88, 8, 4, 'Healthy Green', true)">Test Leaf (Green)</button>
-      <button type="button" class="pill-btn" onclick="applyPrediction(14, 22, 64, 'Brown / Discolored', true)">Test Leaf (Red/Brown)</button>
-      <button type="button" class="pill-btn" onclick="applyPrediction(5, 10, 85, 'Non-Leaf Object', false)">Test Non-Leaf</button>
-    </div>
-
-    <!-- 3-Question Physical Check for First-Time Growers & Non-Green Foliage -->
-    <div class="check-card" id="physicalCheckCard">
-      <h3 id="checkHeading">3-Question Physical Check (Natural Color vs. Decay)</h3>
-
-      <div class="q-block">
-        <label for="qTouch" id="qTouchLbl">1. Touch &amp; Firmness</label>
-        <select id="qTouch">
-          <option value="firm">Firm &amp; fresh</option>
-          <option value="bad">Soft, slimy, or dry &amp; crispy</option>
-        </select>
+    <div class="history-section">
+      <div class="history-header">
+        <h3>📜 Scouting History Log</h3>
+        <button class="clear-btn" onclick="clearHistoryWithAnimation()">Clear Log</button>
       </div>
-
-      <div class="q-block">
-        <label for="qPattern" id="qPatternLbl">2. Spots &amp; Edges</label>
-        <select id="qPattern">
-          <option value="even">Even color or along leaf veins</option>
-          <option value="bad">Irregular spots, rings, or chewed edges</option>
-        </select>
+      <div class="history-list" id="history-list">
+        <div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>
       </div>
-
-      <div class="q-block">
-        <label for="qLocation" id="qLocationLbl">3. Where It Is Growing</label>
-        <select id="qLocation">
-          <option value="normal">New top tips / normal growth</option>
-          <option value="bad">Older bottom leaves or spreading across many plants</option>
-        </select>
-      </div>
-
-      <button type="button" class="btn-upload" style="width: 100%; padding: 0.58rem;" id="checkBtn" onclick="evaluateCheck()">
-        Check Physical Signs
-      </button>
-      <div class="check-verdict" id="checkVerdict"></div>
     </div>
 
-    <div class="log-section">
-      <div class="log-header">
-        <span id="logTitle">Field Scouting Log</span>
-        <button type="button" class="pill-btn" id="clearBtn" onclick="clearLog()">Clear</button>
-      </div>
-      <ul class="log-list" id="logList"></ul>
+    <div class="meta-info">
+      <span>Field Sector: A-1</span>
+      <span id="timestamp-stamp">Timestamp: --</span>
     </div>
   </div>
 
   <script>
-    let lang = "en";
-    let sfxEnabled = true;
-    let spokenText = "Ready for inspection.";
-    let audioCtx = null;
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/bGVK0nS8K/";
 
-    function getAudioCtx() {
-      if (!sfxEnabled) return null;
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return null;
-      if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      return audioCtx;
-    }
+    let model = null;
+    let isWebcamActive = false;
+    let isSwitchingCamera = false;
+    let currentFacingMode = "environment"; // Start with rear camera
+    let videoElement = null;
+    let mediaStream = null;
 
-    function playTone(freq, duration, type = "sine", delay = 0, gainPeak = 0.14) {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      const now = ctx.currentTime + delay;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
-    }
-
-    // Sound 1: Image uploaded
-    function playUploadSound() {
-      playTone(523.25, 0.11, "triangle", 0, 0.14);    // C5
-      playTone(659.25, 0.14, "triangle", 0.09, 0.14); // E5
-    }
-
-    // Sound 2: Leaf confirmed vs. Not a leaf
-    function playLeafVerdictSound(isLeaf) {
-      if (isLeaf) {
-        playTone(587.33, 0.1, "sine", 0, 0.14);     // D5
-        playTone(880.0, 0.18, "sine", 0.09, 0.14);   // A5
-      } else {
-        playTone(311.13, 0.14, "sawtooth", 0, 0.1);   // Eb4
-        playTone(233.08, 0.22, "sawtooth", 0.13, 0.1); // Bb3
-      }
-    }
-
-    // Sound 3: Scouting log cleared
-    function playClearLogSound() {
-      playTone(440.0, 0.09, "sine", 0, 0.12);
-      playTone(329.63, 0.14, "sine", 0.08, 0.12);
-    }
-
-    function toggleSfx() {
-      sfxEnabled = !sfxEnabled;
-      const btn = document.getElementById("sfxBtn");
-      btn.classList.toggle("active", sfxEnabled);
-      btn.textContent = sfxEnabled
-        ? (lang === "ur" ? "🎵 آواز: آن" : "🎵 SFX: On")
-        : (lang === "ur" ? "🔇 آواز: بند" : "🔇 SFX: Off");
-    }
-
-    const crops = {
-      standard: {
-        en: "Standard Green Crop (Wheat, Rice, Spinach)",
-        ur: "عام سبز فصل (گندم، چاول، پالک)",
-        pigmentSafe: false,
-        hintEn: "Green is expected; yellowing or browning may show stress.",
-        hintUr: "سبز رنگ متوقع ہے؛ پیلا یا بھورا پن دباؤ دکھا سکتا ہے۔"
-      },
-      red_cabbage: {
-        en: "Red Cabbage / Purple Kale",
-        ur: "لال بند گوبھی / جامنی کیلے",
-        pigmentSafe: true,
-        hintEn: "Natural purple/red anthocyanins—check firmness & spots, not color alone.",
-        hintUr: "قدرتی جامنی/سرخ رنگ—صرف رنگ کے بجائے مضبوطی اور دھبے دیکھیں۔"
-      },
-      purple_basil: {
-        en: "Purple Basil / Red Amaranth / Coleus",
-        ur: "جامنی تلسی / سرخ چولائی / کولیس",
-        pigmentSafe: true,
-        hintEn: "Purple or red tones can be natural; watch for slimy rot or spreading spots.",
-        hintUr: "جامنی یا سرخ رنگ قدرتی ہو سکتا ہے؛ گلن یا پھیلتے دھبوں پر نظر رکھیں۔"
-      },
-      young_mango: {
-        en: "Young Mango / Rose Shoot",
-        ur: "آم یا گلاب کی نئی کونپل",
-        pigmentSafe: true,
-        hintEn: "New shoots often start reddish or bronze before turning green.",
-        hintUr: "نئی کونپلیں سبز ہونے سے پہلے سرخ یا کانسی رنگ کی ہو سکتی ہیں۔"
-      },
-      variegated: {
-        en: "Variegated Plant (Pothos, Croton, Caladium)",
-        ur: "دھاری دار پودا (پوتھوس، کروٹن، کیلاڈیم)",
-        pigmentSafe: true,
-        hintEn: "Cream, white, or patterned areas may be natural variegation.",
-        hintUr: "کریم، سفید یا دھاری دار حصے قدرتی ہو سکتے ہیں۔"
-      },
-      unsure: {
-        en: "Not sure / New crop",
-        ur: "یقین نہیں / نئی فصل",
-        pigmentSafe: true,
-        hintEn: "Unsure? Use the 3-question physical check on non-green scans.",
-        hintUr: "یقین نہیں؟ غیر سبز اسکین پر 3 سوالی جسمانی جانچ کریں۔"
-      }
+    const recommendations = {
+      "Green": "🟢 <strong>Optimal Health:</strong> Crop exhibits healthy chlorophyll levels. Maintain standard irrigation and fertilization schedules.",
+      "Yellowing": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
+      "Brown_Discolored": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
+      "Yellow": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
+      "Brown": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
+      "Not_A_Leaf": "⚠️ <strong>Invalid Input:</strong> No plant leaf detected in this image. Please upload a clear photo or scan of an agricultural leaf for analysis."
     };
 
-    function toggleLang() {
-      lang = lang === "en" ? "ur" : "en";
-      document.getElementById("appShell").classList.toggle("rtl", lang === "ur");
-      const isUr = lang === "ur";
-      document.getElementById("uploadBtnText").textContent = isUr ? "تصاویر اپ لوڈ کریں" : "Upload Photos";
-      document.getElementById("cameraBtnText").textContent = isUr ? "لائیو کیمرہ" : "Live Camera";
-      document.getElementById("chooseBtnText").textContent = isUr ? "تصاویر منتخب کریں" : "Choose Photos (Multiple Allowed)";
-      document.getElementById("cropLabel").textContent = isUr ? "فصل / پودے کی قسم" : "Crop / Foliage Type (Pigment-Safe Context)";
-      document.getElementById("lblGreen").textContent = isUr ? "سبز" : "Green";
-      document.getElementById("lblYellow").textContent = isUr ? "پیلا پن" : "Yellowing";
-      document.getElementById("lblBrown").textContent = isUr ? "بھورا / بد رنگ" : "Brown / Discolored";
-      document.getElementById("checkHeading").textContent = isUr ? "3 سوالی جسمانی جانچ" : "3-Question Physical Check (Natural Color vs. Decay)";
-      document.getElementById("qTouchLbl").textContent = isUr ? "1. چھونے پر کیسا ہے؟" : "1. Touch & Firmness";
-      document.getElementById("qPatternLbl").textContent = isUr ? "2. دھبے اور کنارے" : "2. Spots & Edges";
-      document.getElementById("qLocationLbl").textContent = isUr ? "3. کہاں اگ رہا ہے؟" : "3. Where It Is Growing";
-      document.getElementById("checkBtn").textContent = isUr ? "جسمانی علامات چیک کریں" : "Check Physical Signs";
-      document.getElementById("logTitle").textContent = isUr ? "فیلڈ لاگ" : "Field Scouting Log";
-      document.getElementById("clearBtn").textContent = isUr ? "صاف کریں" : "Clear";
-      document.getElementById("sfxBtn").textContent = sfxEnabled
-        ? (isUr ? "🎵 آواز: آن" : "🎵 SFX: On")
-        : (isUr ? "🔇 آواز: بند" : "🔇 SFX: Off");
+    async function ensureModelLoaded() {
+      if (!model) {
+        try {
+          const banner = document.getElementById('status-banner');
+          banner.className = 'status-banner';
+          banner.textContent = '⌛ Loading AI Model from Cloud...';
 
-      const sel = document.getElementById("cropSelect");
-      Array.from(sel.options).forEach((o) => {
-        o.textContent = isUr ? crops[o.value].ur : crops[o.value].en;
-      });
-      updateCropHint();
-      renderLog();
-    }
+          model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
 
-    function updateCropHint() {
-      const c = crops[document.getElementById("cropSelect").value];
-      const text = lang === "ur" ? c.hintUr : c.hintEn;
-      document.getElementById("cropHint").textContent = text;
-      spokenText = text;
-    }
-
-    // Simple heuristic check when an image file is uploaded; replace with your real classifier output
-    function detectLikelyLeafFile(file) {
-      const name = (file.name || "").toLowerCase();
-      if (name.includes("nonleaf") || name.includes("not-leaf") || name.includes("not_leaf")) {
-        return false;
+          banner.className = 'status-banner status-green';
+          banner.textContent = '🟢 Model Loaded - Ready for Scan';
+        } catch (err) {
+          console.error("Model load error:", err);
+          const banner = document.getElementById('status-banner');
+          banner.className = 'status-banner status-error';
+          banner.textContent = '❌ Error: ' + err.message;
+        }
       }
-      return true;
     }
 
-    function handleFiles(event) {
+    async function switchTab(mode) {
+      if (mode === 'upload') {
+        document.getElementById('upload-mode').style.display = 'flex';
+        document.getElementById('webcam-mode').style.display = 'none';
+        document.getElementById('btn-upload').classList.add('active');
+        document.getElementById('btn-webcam').classList.remove('active');
+        stopWebcam();
+      } else {
+        document.getElementById('upload-mode').style.display = 'none';
+        document.getElementById('webcam-mode').style.display = 'flex';
+        document.getElementById('btn-webcam').classList.add('active');
+        document.getElementById('btn-upload').classList.remove('active');
+        await startWebcam();
+      }
+    }
+
+    async function handleMultipleImages(event) {
       const files = event.target.files;
-      if (!files || !files.length) return;
+      if (!files || files.length === 0) return;
 
-      playUploadSound();
+      await ensureModelLoaded();
+      if (!model) return;
 
-      const img = document.getElementById("previewImg");
-      const noImg = document.getElementById("noImgText");
-      img.src = URL.createObjectURL(files[0]);
-      img.style.display = "block";
-      noImg.style.display = "none";
-
-      const isLeaf = detectLikelyLeafFile(files[0]);
-      applyPrediction(72, 16, 12, "Scan Loaded (" + files.length + ")", isLeaf);
-    }
-
-    function applyPrediction(green, yellow, brown, label, isLeaf = true) {
-      document.getElementById("pctGreen").textContent = green + "%";
-      document.getElementById("pctYellow").textContent = yellow + "%";
-      document.getElementById("pctBrown").textContent = brown + "%";
-      document.getElementById("barGreen").style.width = green + "%";
-      document.getElementById("barYellow").style.width = yellow + "%";
-      document.getElementById("barBrown").style.width = brown + "%";
-
-      playLeafVerdictSound(isLeaf);
-
-      const badge = document.getElementById("leafBadge");
-      badge.classList.remove("is-leaf", "not-leaf");
-      if (isLeaf) {
-        badge.classList.add("is-leaf");
-        badge.textContent = lang === "ur" ? "تصدیق: پتا شناخت ہو گیا" : "Detected: Leaf Image";
-      } else {
-        badge.classList.add("not-leaf");
-        badge.textContent = lang === "ur" ? "انتباہ: پتا نظر نہیں آیا" : "Alert: Does Not Look Like a Leaf";
+      for (let i = 0; i < files.length; i++) {
+        await processAndLogFile(files[i]);
       }
-
-      const crop = crops[document.getElementById("cropSelect").value];
-      const card = document.getElementById("physicalCheckCard");
-      const status = document.getElementById("statusBar");
-
-      if (!isLeaf) {
-        card.style.display = "none";
-        status.textContent = lang === "ur"
-          ? "صورتحال: یہ تصویر پتے کی نہیں لگتی، براہ کرم پتے کی تصویر لیں"
-          : "Status: Non-leaf image detected — please scan a plant leaf";
-      } else if (brown >= 35 || yellow >= 35) {
-        card.style.display = "block";
-        status.textContent = crop.pigmentSafe
-          ? (lang === "ur" ? "صورتحال: قدرتی رنگ یا تبدیلی — نیچے 3 سوال چیک کریں" : "Status: Non-green tone on pigment-safe crop — complete 3-question check")
-          : (lang === "ur" ? "صورتحال: رنگت میں تبدیلی — نیچے 3 سوال چیک کریں" : "Status: Discoloration noted — complete 3-question physical check");
-      } else {
-        card.style.display = "none";
-        status.textContent = lang === "ur" ? "صورتحال: پتا صحت مند لگ رہا ہے" : "Status: Healthy Leaf Detected";
-      }
-
-      spokenText = status.textContent;
-      addLog(label + (isLeaf ? " [Leaf]" : " [Not Leaf]") + " | G:" + green + "% Y:" + yellow + "% B:" + brown + "%");
+      event.target.value = "";
     }
 
-    function evaluateCheck() {
-      const bads = ["qTouch", "qPattern", "qLocation"].filter(
-        (id) => document.getElementById(id).value === "bad"
-      ).length;
+    function processAndLogFile(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const imgSrc = e.target.result;
+          const tempImg = new Image();
+          tempImg.src = imgSrc;
 
-      const verdict = document.getElementById("checkVerdict");
-      if (bads === 0) {
-        verdict.textContent = lang === "ur"
-          ? "نتیجہ: ممکنہ قدرتی رنگ — پتا مضبوط ہے، 1–2 دن نظر رکھیں۔"
-          : "Likely natural pigment or mild variation. Firm tissue with no spreading damage—monitor for 1–2 days.";
-      } else {
-        verdict.textContent = lang === "ur"
-          ? "نتیجہ: ممکنہ گلن یا دباؤ — قریبی پودے چیک کریں۔"
-          : "Possible decay, pest, or stress detected. Inspect nearby plants and take early action.";
-      }
-      spokenText = verdict.textContent;
-      addLog(verdict.textContent);
-    }
+          tempImg.onload = async function() {
+            const imgElement = document.getElementById("preview-img");
+            const placeholder = document.getElementById("placeholder-text");
+            imgElement.src = imgSrc;
+            imgElement.style.display = "block";
+            placeholder.style.display = "none";
 
-    function addLog(msg) {
-      const logs = JSON.parse(localStorage.getItem("leafDetectorLogs") || "[]");
-      logs.unshift({ time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), msg });
-      localStorage.setItem("leafDetectorLogs", JSON.stringify(logs.slice(0, 8)));
-      renderLog();
-    }
-
-    function clearLog() {
-      playClearLogSound();
-      localStorage.removeItem("leafDetectorLogs");
-      renderLog();
-    }
-
-    function renderLog() {
-      const list = document.getElementById("logList");
-      const logs = JSON.parse(localStorage.getItem("leafDetectorLogs") || "[]");
-      list.innerHTML = "";
-      if (!logs.length) {
-        list.innerHTML = `<li class="log-item"><span>${lang === "ur" ? "کوئی ریکارڈ نہیں" : "No scans logged yet."}</span></li>`;
-        return;
-      }
-      logs.forEach((item) => {
-        const li = document.createElement("li");
-        li.className = "log-item";
-        li.innerHTML = `<span>${item.msg}</span><small>${item.time}</small>`;
-        list.appendChild(li);
+            const preds = await model.predict(tempImg);
+            const res = parsePredictions(preds);
+            updateTimestamp();
+            addToHistory(imgSrc, res.topClass, res.probabilities);
+            resolve();
+          };
+        };
+        reader.readAsDataURL(file);
       });
     }
 
-    function speakSummary() {
-      if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(spokenText);
-      u.lang = lang === "ur" ? "ur-PK" : "en-US";
-      window.speechSynthesis.speak(u);
+    // ---- Camera handling (native getUserMedia so front/back switching works on phones) ----
+
+    function stopCameraStream() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+      }
+      if (videoElement) {
+        videoElement.srcObject = null;
+      }
     }
 
-    updateCropHint();
-    renderLog();
+    function updateFlipButton() {
+      const flipBtn = document.getElementById("flip-cam-btn");
+      if (!flipBtn) return;
+      flipBtn.textContent = (currentFacingMode === "environment")
+        ? "🔄 Switch to Front Camera"
+        : "🔄 Switch to Rear Camera";
+    }
+
+    function updateCameraBadge() {
+      let badge = document.getElementById("camera-badge");
+      if (!badge) {
+        badge = document.createElement("div");
+        badge.id = "camera-badge";
+        badge.className = "camera-badge";
+        document.getElementById("webcam-container").appendChild(badge);
+      }
+      badge.textContent = (currentFacingMode === "environment") ? "REAR CAMERA" : "FRONT CAMERA";
+    }
+
+    async function startWebcam() {
+      await ensureModelLoaded();
+      if (!model) return;
+
+      isWebcamActive = false;
+      stopCameraStream();
+
+      const container = document.getElementById("webcam-container");
+      container.innerHTML = "";
+
+      // Build the video element fresh each time (reliable on iOS Safari & Android Chrome)
+      videoElement = document.createElement("video");
+      videoElement.setAttribute("playsinline", ""); // required for iOS
+      videoElement.setAttribute("webkit-playsinline", "");
+      videoElement.autoplay = true;
+      videoElement.muted = true;
+      videoElement.style.transform = (currentFacingMode === "user") ? "scaleX(-1)" : "none";
+      container.appendChild(videoElement);
+
+      let stream = null;
+      try {
+        // Preferred: ask for the selected front/rear camera
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: currentFacingMode } },
+          audio: false
+        });
+      } catch (err) {
+        console.warn("Facing-mode request failed, trying any camera:", err);
+        try {
+          // Fallback: any available camera
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } catch (fallbackErr) {
+          alert("Could not access camera. Please check your browser permissions.");
+          return;
+        }
+      }
+
+      mediaStream = stream;
+      videoElement.srcObject = stream;
+      try { await videoElement.play(); } catch (e) { console.warn("Video play() warning:", e); }
+
+      container.style.display = "flex";
+      isWebcamActive = true;
+      updateCameraBadge();
+
+      const flipBtn = document.getElementById("flip-cam-btn");
+      if (flipBtn) flipBtn.style.display = "inline-flex";
+      updateFlipButton();
+
+      window.requestAnimationFrame(webcamLoop);
+    }
+
+    async function switchCamera() {
+      if (isSwitchingCamera) return; // prevent double-tap race
+      isSwitchingCamera = true;
+      currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
+      updateFlipButton();
+      await startWebcam();
+      isSwitchingCamera = false;
+    }
+
+    function stopWebcam() {
+      isWebcamActive = false;
+      stopCameraStream();
+      document.getElementById("webcam-container").style.display = "none";
+      const flipBtn = document.getElementById("flip-cam-btn");
+      if (flipBtn) flipBtn.style.display = "none";
+    }
+
+    async function webcamLoop() {
+      if (!isWebcamActive) return;
+      if (videoElement && videoElement.readyState >= 2) {
+        const preds = await model.predict(videoElement);
+        parsePredictions(preds);
+      }
+      if (isWebcamActive) {
+        window.requestAnimationFrame(webcamLoop);
+      }
+    }
+
+    function parsePredictions(predictions) {
+      let highestProb = 0;
+      let topClass = "";
+      const probabilities = {};
+
+      predictions.forEach((p) => {
+        const percentage = Math.round(p.probability * 100);
+        probabilities[p.className] = percentage;
+        if (p.probability > highestProb) {
+          highestProb = p.probability;
+          topClass = p.className;
+        }
+      });
+
+      if (topClass === "Not_A_Leaf" || (probabilities["Not_A_Leaf"] && probabilities["Not_A_Leaf"] >= 30)) {
+        updateInvalidUI();
+        return { topClass: "Not_A_Leaf", probabilities };
+      }
+
+      const plantProbabilities = {};
+      let plantHighestProb = 0;
+      let plantTopClass = "Green";
+
+      for (const [cls, pct] of Object.entries(probabilities)) {
+        if (cls !== "Not_A_Leaf") {
+          plantProbabilities[cls] = pct;
+          if (pct > plantHighestProb) {
+            plantHighestProb = pct;
+            plantTopClass = cls;
+          }
+        }
+      }
+
+      let statusClass = plantTopClass;
+      if (plantProbabilities["Brown_Discolored"] && plantProbabilities["Brown_Discolored"] >= 30) {
+        statusClass = "Brown_Discolored";
+      } else if (plantProbabilities["Brown"] && plantProbabilities["Brown"] >= 30) {
+        statusClass = "Brown";
+      }
+
+      updateUI(statusClass, plantProbabilities);
+      return { topClass: statusClass, probabilities: plantProbabilities };
+    }
+
+    function updateInvalidUI() {
+      const banner = document.getElementById('status-banner');
+      const recText = document.getElementById('recommendation-text');
+
+      banner.className = 'status-banner status-error';
+      banner.textContent = '⚠️ STATUS: INVALID INPUT (Not a Leaf)';
+
+      for (let i = 0; i < 3; i++) {
+        const classLabel = document.getElementById(`class-${i}`);
+        const percentLabel = document.getElementById(`percent-${i}`);
+        const fillBar = document.getElementById(`fill-${i}`);
+        if (classLabel && percentLabel && fillBar) {
+          classLabel.textContent = "---";
+          percentLabel.textContent = "0%";
+          fillBar.style.width = "0%";
+        }
+      }
+
+      recText.innerHTML = recommendations["Not_A_Leaf"];
+    }
+
+    function updateUI(topClass, probabilities) {
+      const colorMap = {
+        "Green": "#4caf50",
+        "Yellowing": "#fbc02d",
+        "Yellow": "#fbc02d",
+        "Brown_Discolored": "#ef5350",
+        "Brown": "#ef5350"
+      };
+
+      let index = 0;
+      for (const [className, percent] of Object.entries(probabilities)) {
+        const classLabel = document.getElementById(`class-${index}`);
+        const percentLabel = document.getElementById(`percent-${index}`);
+        const fillBar = document.getElementById(`fill-${index}`);
+
+        if (classLabel && percentLabel && fillBar) {
+          classLabel.textContent = className;
+          percentLabel.textContent = percent + "%";
+          fillBar.style.width = percent + "%";
+          if (colorMap[className]) {
+            fillBar.style.backgroundColor = colorMap[className];
+          }
+        }
+        index++;
+      }
+
+      updateDiagnosisUI(topClass);
+    }
+
+    function updateDiagnosisUI(className) {
+      const banner = document.getElementById('status-banner');
+      const recText = document.getElementById('recommendation-text');
+
+      if (className === 'Green') {
+        banner.className = 'status-banner status-green';
+        banner.textContent = '🟢 STATUS: HEALTHY CROP';
+      } else if (className.includes('Yellow')) {
+        banner.className = 'status-banner status-yellow';
+        banner.textContent = '🟡 STATUS: ATTENTION REQUIRED';
+      } else if (className.includes('Brown') || className.includes('Discolored')) {
+        banner.className = 'status-banner status-brown';
+        banner.textContent = '🔴 STATUS: HIGH RISK / STRESSED';
+      } else if (className === 'Not_A_Leaf') {
+        banner.className = 'status-banner status-error';
+        banner.textContent = '⚠️ STATUS: INVALID INPUT';
+      }
+
+      if (recommendations[className]) {
+        recText.innerHTML = recommendations[className];
+      }
+    }
+
+    function updateTimestamp() {
+      const now = new Date();
+      document.getElementById('timestamp-stamp').textContent = 'Timestamp: ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function addToHistory(imageSrc, topClass, probabilities) {
+      const emptyMsg = document.getElementById("empty-history-msg");
+      if (emptyMsg) emptyMsg.style.display = "none";
+
+      const historyList = document.getElementById("history-list");
+      const percent = probabilities[topClass] || 0;
+      const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      let themeClass = "brown";
+      if (topClass === 'Green') themeClass = "green";
+      else if (topClass.includes('Yellow')) themeClass = "yellow";
+      else if (topClass === 'Not_A_Leaf') themeClass = "error";
+
+      const item = document.createElement("div");
+      item.className = `history-item ${themeClass}`;
+      item.innerHTML = `
+        <img src="${imageSrc}" class="history-thumb" alt="Thumbnail">
+        <div class="history-details">
+          <span class="history-title">${topClass} (${percent}%)</span>
+          <span class="history-time">${timeString} • Sector A-1</span>
+          <span class="history-hint">🔍 Click to inspect side-by-side</span>
+        </div>
+      `;
+
+      item.addEventListener("click", () => {
+        stopWebcam();
+        const container = document.getElementById("main-container");
+        const inspectImg = document.getElementById("inspect-preview-img");
+
+        container.classList.add("inspect-mode");
+        inspectImg.src = imageSrc;
+
+        if (topClass === 'Not_A_Leaf') {
+          updateInvalidUI();
+        } else {
+          updateUI(topClass, probabilities);
+        }
+      });
+
+      historyList.prepend(item);
+    }
+
+    function exitInspectMode() {
+      const container = document.getElementById("main-container");
+      container.classList.remove("inspect-mode");
+    }
+
+    function clearHistoryWithAnimation() {
+      const stripe1 = document.getElementById('stripe-1');
+      const stripe2 = document.getElementById('stripe-2');
+      const stripe3 = document.getElementById('stripe-3');
+
+      [stripe1, stripe2, stripe3].forEach(stripe => {
+        stripe.classList.remove('animate');
+        void stripe.offsetWidth;
+        stripe.classList.add('animate');
+      });
+
+      setTimeout(() => {
+        const historyList = document.getElementById("history-list");
+        historyList.innerHTML = `<div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>`;
+
+        const imgElement = document.getElementById("preview-img");
+        const placeholder = document.getElementById("placeholder-text");
+        imgElement.style.display = "none";
+        imgElement.src = "";
+        placeholder.style.display = "block";
+
+        const banner = document.getElementById('status-banner');
+        banner.className = 'status-banner';
+        banner.textContent = 'Status: Ready for Inspection';
+
+        for (let i = 0; i < 3; i++) {
+          const classLabel = document.getElementById(`class-${i}`);
+          const percentLabel = document.getElementById(`percent-${i}`);
+          const fillBar = document.getElementById(`fill-${i}`);
+          if (classLabel && percentLabel && fillBar) {
+            classLabel.textContent = i === 0 ? "Green" : (i === 1 ? "Yellowing" : "Brown / Discolored");
+            percentLabel.textContent = "0%";
+            fillBar.style.width = "0%";
+            fillBar.style.backgroundColor = "#4caf50";
+          }
+        }
+
+        const recText = document.getElementById('recommendation-text');
+        recText.innerHTML = "Upload or scan a leaf image to generate localized crop diagnostic recommendations.";
+
+        document.getElementById('timestamp-stamp').textContent = 'Timestamp: --';
+        exitInspectMode();
+      }, 400);
+    }
   </script>
 </body>
 </html>
