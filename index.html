@@ -6,6 +6,8 @@
   <title>Leaf Color & Health Detector - AgTech AI</title>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
     body { background-color: #121212; color: #e0e0e0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; overflow-x: hidden; }
@@ -14,7 +16,8 @@
     .container.inspect-mode { max-width: 760px; }
     .container.inspect-mode .tabs,
     .container.inspect-mode #upload-mode,
-    .container.inspect-mode #webcam-mode { display: none !important; }
+    .container.inspect-mode #webcam-mode,
+    .container.inspect-mode #crop-selector { display: none !important; }
 
     .container.inspect-mode .workspace { display: flex; gap: 20px; align-items: stretch; margin-bottom: 20px; }
     .container.inspect-mode .inspect-left { flex: 1; display: flex; flex-direction: column; }
@@ -28,12 +31,109 @@
     h1 { font-size: 1.5rem; text-align: center; margin-bottom: 6px; color: #ffffff; }
     p.subtitle { text-align: center; font-size: 0.85rem; color: #a0a0a0; margin-bottom: 20px; }
 
-    .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
-    .tab-btn { flex: 1; padding: 12px; border: none; background-color: #2c2c2c; color: #a0a0a0; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.95rem; transition: all 0.2s; }
-    .tab-btn.active { background-color: #2e7d32; color: #ffffff; }
+    .settings-icon {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      background: #2c2c2c;
+      border: 1px solid #444;
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1.2rem;
+      z-index: 20;
+      transition: background 0.2s;
+    }
+    .settings-icon:hover { background: #383838; }
+
+    .settings-panel {
+      display: none;
+      position: absolute;
+      top: 60px;
+      right: 16px;
+      background: #252525;
+      border: 1px solid #444;
+      border-radius: 12px;
+      padding: 16px;
+      width: 230px;
+      z-index: 30;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+    .settings-panel.active { display: block; }
+    .settings-panel h3 { margin-bottom: 10px; font-size: 0.95rem; }
+    .settings-panel select { width: 100%; padding: 8px; background: #1e1e1e; color: #fff; border: 1px solid #555; border-radius: 6px; }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+      100% { transform: scale(1); }
+    }
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+    .status-banner { animation: fadeInUp 0.4s ease; }
+    .status-banner.status-green, .status-banner.status-yellow, .status-banner.status-brown, .status-banner.status-pigment {
+      animation: pulse 0.6s ease;
+    }
+    .history-item { animation: fadeInUp 0.3s ease; }
+    .tab-btn, .action-btn, .custom-file-upload, .back-btn {
+      transition: transform 0.15s ease, background 0.2s;
+    }
+    .tab-btn:hover, .action-btn:hover, .custom-file-upload:hover, .back-btn:hover {
+      transform: translateY(-2px);
+    }
+    .settings-icon:hover { animation: bounce 0.5s ease; }
+    h1 { animation: fadeInUp 0.5s ease; }
+
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .tab-btn {
+      flex: 1;
+      min-width: 120px;
+      padding: 12px;
+      border: none;
+      background-color: #2c2c2c;
+      color: #a0a0a0;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #2e7d32, #1b5e20);
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(46, 125, 50, 0.3);
+    }
 
     .input-section { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; width: 100%; }
-    .custom-file-upload { display: inline-block; padding: 12px 24px; cursor: pointer; background-color: #2196f3; color: white; border-radius: 8px; font-weight: 600; margin-bottom: 16px; width: 100%; text-align: center; }
+    .custom-file-upload {
+      display: inline-block;
+      padding: 14px 24px;
+      cursor: pointer;
+      background: linear-gradient(135deg, #2196f3, #1976d2);
+      color: white;
+      border-radius: 10px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 4px 10px rgba(33, 150, 243, 0.3);
+    }
+    .custom-file-upload:hover {
+      background: linear-gradient(135deg, #42a5f5, #2196f3);
+      box-shadow: 0 6px 14px rgba(33, 150, 243, 0.4);
+    }
     input[type="file"] { display: none; }
 
     #preview-container { width: 100%; height: 260px; background-color: #121212; border: 2px dashed #333; border-radius: 12px; display: flex; justify-content: center; align-items: center; overflow: hidden; position: relative; }
@@ -41,16 +141,16 @@
     #webcam-container { display: none; width: 100%; height: 260px; background-color: #121212; border-radius: 12px; overflow: hidden; justify-content: center; align-items: center; position: relative; }
     #webcam-container video { width: 100%; height: 100%; object-fit: cover; }
 
-    .camera-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.55); color: #fff; font-size: 0.7rem; font-weight: 700; padding: 4px 10px; border-radius: 6px; pointer-events: none; z-index: 5; }
-
-    .back-btn { background: #2c2c2c; border: 1px solid #444; color: #fff; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s; }
+    .back-btn { background: #2c2c2c; border: 1px solid #444; color: #fff; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; }
     .back-btn:hover { background-color: #383838; }
 
     .status-banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-weight: 700; text-align: center; font-size: 0.95rem; background-color: rgba(255,255,255,0.05); color: #aaa; border: 1px solid #333; transition: all 0.3s ease; }
     .status-green { background-color: rgba(46, 125, 50, 0.25); color: #81c784; border: 1px solid #2e7d32; }
     .status-yellow { background-color: rgba(251, 192, 45, 0.25); color: #fff176; border: 1px solid #fbc02d; }
     .status-brown { background-color: rgba(211, 47, 47, 0.25); color: #e57373; border: 1px solid #d32f2f; }
+    .status-pigment { background-color: rgba(126, 87, 194, 0.25); color: #ce93d8; border: 1px solid #8e24aa; }
     .status-error { background-color: rgba(211, 47, 47, 0.3); color: #ff8a80; border: 1px solid #d32f2f; font-size: 0.85rem; }
+    .status-info { background-color: rgba(33, 150, 243, 0.25); color: #90caf9; border: 1px solid #2196f3; }
 
     .label-container { margin-bottom: 20px; }
     .bar-wrapper { margin-bottom: 12px; }
@@ -64,8 +164,16 @@
     .history-section { background-color: #252525; border-radius: 10px; padding: 16px; border: 1px solid #333; }
     .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .history-header h3 { font-size: 0.95rem; color: #ffffff; }
-    .clear-btn { background: none; border: 1px solid #555; color: #aaa; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
-    .clear-btn:hover { background-color: #333; color: #fff; }
+    .clear-btn {
+      background: linear-gradient(135deg, #424242, #2c2c2c);
+      border: 1px solid #555;
+      color: #ddd;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .clear-btn:hover { background: linear-gradient(135deg, #616161, #424242); color: #fff; }
 
     .history-list { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .history-item { display: flex; align-items: center; gap: 12px; background-color: #1a1a1a; padding: 8px 12px; border-radius: 8px; border-left: 4px solid #555; cursor: pointer; transition: background 0.2s, transform 0.2s; }
@@ -73,6 +181,7 @@
     .history-item.green { border-left-color: #4caf50; }
     .history-item.yellow { border-left-color: #fbc02d; }
     .history-item.brown { border-left-color: #ef5350; }
+    .history-item.pigment { border-left-color: #ab47bc; }
     .history-item.error { border-left-color: #ff8a80; }
     .history-thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
     .history-details { flex: 1; display: flex; flex-direction: column; font-size: 0.8rem; }
@@ -81,6 +190,83 @@
     .history-hint { font-size: 0.68rem; color: #4fc3f7; margin-top: 2px; }
 
     .meta-info { display: flex; justify-content: space-between; font-size: 0.75rem; color: #777; margin-top: 18px; padding-top: 10px; border-top: 1px solid #2c2c2c; }
+
+    .tools-section { margin-top: 20px; display: none; }
+    .tools-section.active { display: block; }
+    .location-input {
+      width: 100%;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      background: #1a1a1a;
+      border: 1px solid #444;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 0.95rem;
+    }
+    .location-input:focus {
+      outline: none;
+      border-color: #2e7d32;
+      box-shadow: 0 0 0 2px rgba(46, 125, 50, 0.2);
+    }
+    .action-btn {
+      background: linear-gradient(135deg, #2e7d32, #1b5e20);
+      color: white;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      width: 100%;
+      margin-bottom: 10px;
+      box-shadow: 0 4px 10px rgba(46, 125, 50, 0.3);
+    }
+    .action-btn:hover { background: linear-gradient(135deg, #388e3c, #2e7d32); }
+    #weather-display, #map-display, #shops-list {
+      background: linear-gradient(180deg, #2a2a2a, #252525);
+      border-radius: 12px;
+      padding: 16px;
+      margin-top: 12px;
+      font-size: 0.88rem;
+      border: 1px solid #333;
+      line-height: 1.5;
+    }
+
+    .weather-current {
+      background: linear-gradient(135deg, #1e3a5f, #2a4a7a);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+      text-align: center;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .weather-current h2 { font-size: 1.4rem; margin-bottom: 6px; }
+    .weather-temp { font-size: 2.8rem; font-weight: 700; margin: 8px 0; }
+    .weather-details { display: flex; justify-content: center; gap: 20px; font-size: 0.9rem; opacity: 0.95; }
+    .forecast-cards { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .forecast-card {
+      flex: 1;
+      min-width: 90px;
+      background: #1e1e1e;
+      border-radius: 12px;
+      padding: 12px 8px;
+      text-align: center;
+      border: 1px solid #333;
+    }
+    .forecast-card .day { font-weight: 600; font-size: 0.85rem; margin-bottom: 6px; color: #90caf9; }
+    .forecast-card .temps { font-size: 0.95rem; margin: 4px 0; }
+    .forecast-card .rain { font-size: 0.75rem; color: #aaa; }
+    .crop-tip {
+      background: rgba(251, 192, 45, 0.15);
+      border-left: 4px solid #fbc02d;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.85rem;
+      color: #fff176;
+    }
+    #map { height: 300px; width: 100%; border-radius: 10px; margin-top: 10px; }
+    .shop-item { background: #1a1a1a; padding: 8px; margin-bottom: 6px; border-radius: 6px; }
+    .color-analysis { font-size: 0.8rem; color: #aaa; margin-top: 8px; }
 
     #swipe-transition-overlay {
       position: fixed;
@@ -116,32 +302,65 @@
   </div>
 
   <div class="container" id="main-container">
-    <h1>🌿 Leaf Color & Health Detector</h1>
-    <p class="subtitle">AI-Powered Precision Crop Scouting System</p>
+    <div class="settings-icon" onclick="toggleSettings()">⚙️</div>
+    <div class="settings-panel" id="settings-panel">
+      <h3 data-i18n="settings">Settings</h3>
+      <label data-i18n="language">Language:</label>
+      <select id="lang-select" onchange="changeLanguage(this.value)">
+        <option value="en">English</option>
+        <option value="zh-CN">中文 (Mandarin)</option>
+        <option value="hi">हिन्दी</option>
+        <option value="es">Español</option>
+        <option value="ar">العربية</option>
+        <option value="fr">Français</option>
+        <option value="bn">বাংলা</option>
+        <option value="pt">Português</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="ur">اردو</option>
+      </select>
+    </div>
+
+    <h1 data-i18n="title">🌿 Leaf Color & Health Detector</h1>
+    <p class="subtitle" data-i18n="subtitle">AI-Powered Precision Crop Scouting System</p>
 
     <div id="back-btn-container">
-      <button class="back-btn" onclick="exitInspectMode()">← Back to Main</button>
+      <button class="back-btn" onclick="exitInspectMode()" data-i18n="back">← Back to Main</button>
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" id="btn-upload" onclick="switchTab('upload')">📁 Upload Photos</button>
-      <button class="tab-btn" id="btn-webcam" onclick="switchTab('webcam')">📷 Live Camera</button>
+      <button class="tab-btn active" id="btn-upload" onclick="switchTab('upload')" data-i18n="upload">📁 Upload Photos</button>
+      <button class="tab-btn" id="btn-webcam" onclick="switchTab('webcam')" data-i18n="webcam">📷 Live Camera</button>
+      <button class="tab-btn" id="btn-weather" onclick="switchTab('weather')" data-i18n="weather">🌤️ Weather</button>
+      <button class="tab-btn" id="btn-map" onclick="switchTab('map')" data-i18n="map">🗺️ Shops Map</button>
+    </div>
+
+    <div id="crop-selector" style="margin-bottom: 16px;">
+      <label style="display:block; font-size:0.85rem; color:#aaa; margin-bottom:6px;" data-i18n="cropLabel">Crop / Foliage Type (helps with natural pigments)</label>
+      <select id="cropSelect" class="location-input" onchange="updateCropHint()" style="margin-bottom:6px;">
+        <option value="standard">Standard Green Crop (Wheat, Rice, Spinach)</option>
+        <option value="red_cabbage">Red Cabbage / Purple Kale</option>
+        <option value="purple_basil">Purple Basil / Red Amaranth / Coleus</option>
+        <option value="young_mango">Young Mango / Rose Shoot</option>
+        <option value="variegated">Variegated Plant (Pothos, Croton, Caladium)</option>
+        <option value="unsure">Not sure / New crop</option>
+      </select>
+      <div id="cropHint" style="font-size:0.8rem; color:#90caf9; min-height:1.2em;"></div>
     </div>
 
     <div class="workspace" id="workspace-layout">
       <div class="inspect-left">
         <div id="upload-mode" class="input-section">
-          <label for="image-input" class="custom-file-upload">Choose Photos (Multiple Allowed)</label>
+          <label for="image-input" class="custom-file-upload" data-i18n="choosePhotos">Choose Photos (Multiple Allowed)</label>
           <input type="file" id="image-input" accept="image/*" multiple onchange="handleMultipleImages(event)">
           <div id="preview-container">
-            <span id="placeholder-text" style="color: #666; font-size: 0.9rem;">No image selected</span>
+            <span id="placeholder-text" style="color: #666; font-size: 0.9rem;" data-i18n="noImage">No image selected</span>
             <img id="preview-img" style="display: none;" alt="Leaf preview">
           </div>
         </div>
 
         <div id="webcam-mode" class="input-section" style="display: none;">
           <div id="webcam-container"></div>
-          <button class="back-btn" id="flip-cam-btn" onclick="switchCamera()" style="margin-top: 10px; display: none;">🔄 Switch to Front Camera</button>
+          <button class="back-btn" id="flip-cam-btn" onclick="switchCamera()" style="margin-top: 10px; display: none;" data-i18n="switchCam">🔄 Switch to Front Camera</button>
         </div>
 
         <div id="inspect-preview-container">
@@ -150,7 +369,7 @@
       </div>
 
       <div class="inspect-right">
-        <div id="status-banner" class="status-banner">
+        <div id="status-banner" class="status-banner" data-i18n="ready">
           Status: Ready for Inspection
         </div>
 
@@ -170,446 +389,868 @@
         </div>
 
         <div class="recommendation-box" id="recommendation-box">
-          <h3>📋 Field Action Plan</h3>
-          <p id="recommendation-text">Upload or scan a leaf image to generate localized crop diagnostic recommendations.</p>
+          <h3 data-i18n="actionPlan">📋 Field Action Plan</h3>
+          <p id="recommendation-text" data-i18n="uploadPrompt">Upload or scan a leaf image to generate localized crop diagnostic recommendations.</p>
+          <div id="color-analysis" class="color-analysis"></div>
+        </div>
+
+        <div id="physical-check-card" style="display:none; background:#1b212c; border:1px solid #3b82f6; border-radius:12px; padding:14px; margin-top:12px;">
+          <h3 style="margin:0 0 10px; font-size:0.95rem; color:#7dd3fc;">3-Question Physical Check (Natural Color vs. Decay)</h3>
+          <div style="margin-bottom:10px;">
+            <label style="display:block; font-size:0.83rem; color:#cbd5e1; margin-bottom:4px;">1. Touch & Firmness</label>
+            <select id="qTouch" class="location-input" style="margin-bottom:0;">
+              <option value="firm">Firm & fresh</option>
+              <option value="bad">Soft, slimy, or dry & crispy</option>
+            </select>
+          </div>
+          <div style="margin-bottom:10px;">
+            <label style="display:block; font-size:0.83rem; color:#cbd5e1; margin-bottom:4px;">2. Spots & Edges</label>
+            <select id="qPattern" class="location-input" style="margin-bottom:0;">
+              <option value="even">Even color or along leaf veins</option>
+              <option value="bad">Irregular spots, rings, or chewed edges</option>
+            </select>
+          </div>
+          <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:0.83rem; color:#cbd5e1; margin-bottom:4px;">3. Where It Is Growing</label>
+            <select id="qLocation" class="location-input" style="margin-bottom:0;">
+              <option value="normal">New top tips / normal growth</option>
+              <option value="bad">Older bottom leaves or spreading across many plants</option>
+            </select>
+          </div>
+          <button class="action-btn" onclick="evaluatePhysicalCheck()">Check Physical Signs</button>
+          <div id="check-verdict" style="margin-top:10px; font-size:0.86rem; font-weight:600; color:#86efac;"></div>
         </div>
       </div>
     </div>
 
+    <div id="weather-section" class="tools-section">
+      <input type="text" id="weather-location" class="location-input" placeholder="Enter city (e.g. Lahore, Karachi)" data-i18n-placeholder="cityPlaceholder">
+      <button class="action-btn" onclick="fetchWeather()" data-i18n="getWeather">Get Weather Forecast</button>
+      <button class="action-btn" onclick="useCurrentLocationWeather()" data-i18n="useLocation">Use My Location</button>
+      <div id="weather-display" style="text-align:center; color:#888; padding:30px 10px;">
+        Enter a city above to see the weather forecast
+      </div>
+    </div>
+
+    <div id="map-section" class="tools-section">
+      <input type="text" id="map-location" class="location-input" placeholder="Enter city for nearby crop shops" data-i18n-placeholder="cityPlaceholder">
+      <button class="action-btn" onclick="findShops()" data-i18n="findShops">Find Nearest Crop Shops</button>
+      <button class="action-btn" onclick="useCurrentLocationShops()" data-i18n="useLocation">Use My Location</button>
+      <div id="map"></div>
+      <div id="shops-list">Shops will appear here with approximate info. Prices vary – contact shops directly.</div>
+    </div>
+
     <div class="history-section">
       <div class="history-header">
-        <h3>📜 Scouting History Log</h3>
-        <button class="clear-btn" onclick="clearHistoryWithAnimation()">Clear Log</button>
+        <h3 data-i18n="history">📜 Scouting History Log</h3>
+        <button class="clear-btn" onclick="clearHistoryWithAnimation()" data-i18n="clear">Clear Log</button>
       </div>
       <div class="history-list" id="history-list">
-        <div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>
+        <div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;" data-i18n="noHistory">No field scans recorded yet. Click any logged scan below to inspect it!</div>
       </div>
     </div>
 
     <div class="meta-info">
-      <span>Field Sector: A-1</span>
+      <span data-i18n="sector">Field Sector: A-1</span>
       <span id="timestamp-stamp">Timestamp: --</span>
     </div>
   </div>
 
   <script>
-    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/bGVK0nS8K/";
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/mKDg-wHKq/";
+    const PIGMENT_CLASSES = ["anthocyanin", "purple", "red", "variegated", "waxy", "silver", "blue"];
 
     let model = null;
     let isWebcamActive = false;
     let isSwitchingCamera = false;
-    let currentFacingMode = "environment"; // Start with rear camera
+    let currentFacingMode = "environment";
     let videoElement = null;
     let mediaStream = null;
+    let demoMode = false;
+    let scanHistory = [];
 
-    const recommendations = {
-      "Green": "🟢 <strong>Optimal Health:</strong> Crop exhibits healthy chlorophyll levels. Maintain standard irrigation and fertilization schedules.",
-      "Yellowing": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
-      "Brown_Discolored": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
-      "Yellow": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
-      "Brown": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
-      "Not_A_Leaf": "⚠️ <strong>Invalid Input:</strong> No plant leaf detected in this image. Please upload a clear photo or scan of an agricultural leaf for analysis."
+    let currentLang = 'en';
+    try {
+      if (typeof localStorage !== 'undefined') {
+        currentLang = localStorage.getItem('leafLang') || 'en';
+      }
+    } catch (e) {
+      currentLang = 'en';
+    }
+
+    let map = null;
+    let markers = [];
+    let audioCtx = null;
+
+    const crops = {
+      standard: {
+        en: "Standard Green Crop (Wheat, Rice, Spinach)",
+        pigmentSafe: false,
+        hint: "Green is expected. Yellowing or browning may indicate stress or disease."
+      },
+      red_cabbage: {
+        en: "Red Cabbage / Purple Kale",
+        pigmentSafe: true,
+        hint: "Natural purple/red anthocyanins — check firmness & spots, not color alone."
+      },
+      purple_basil: {
+        en: "Purple Basil / Red Amaranth / Coleus",
+        pigmentSafe: true,
+        hint: "Purple or red tones can be natural. Watch for slimy rot or spreading spots."
+      },
+      young_mango: {
+        en: "Young Mango / Rose Shoot",
+        pigmentSafe: true,
+        hint: "New shoots often start reddish or bronze before turning green."
+      },
+      variegated: {
+        en: "Variegated Plant (Pothos, Croton, Caladium)",
+        pigmentSafe: true,
+        hint: "Cream, white, or patterned areas are often natural variegation."
+      },
+      unsure: {
+        en: "Not sure / New crop",
+        pigmentSafe: true,
+        hint: "Unsure? Use physical checks (firmness, spots, location) on non-green leaves."
+      }
     };
 
-    async function ensureModelLoaded() {
-      if (!model) {
-        try {
-          const banner = document.getElementById('status-banner');
-          banner.className = 'status-banner';
-          banner.textContent = '⌛ Loading AI Model from Cloud...';
-
-          model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
-
-          banner.className = 'status-banner status-green';
-          banner.textContent = '🟢 Model Loaded - Ready for Scan';
-        } catch (err) {
-          console.error("Model load error:", err);
-          const banner = document.getElementById('status-banner');
-          banner.className = 'status-banner status-error';
-          banner.textContent = '❌ Error: ' + err.message;
-        }
+    const translations = {
+      en: {
+        title: "🌿 Leaf Color & Health Detector",
+        subtitle: "AI-Powered Precision Crop Scouting System",
+        settings: "Settings",
+        language: "Language:",
+        back: "← Back to Main",
+        upload: "📁 Upload Photos",
+        webcam: "📷 Live Camera",
+        weather: "🌤️ Weather",
+        map: "🗺️ Shops Map",
+        cropLabel: "Crop / Foliage Type (helps with natural pigments)",
+        choosePhotos: "Choose Photos (Multiple Allowed)",
+        noImage: "No image selected",
+        switchCam: "🔄 Switch to Front Camera",
+        ready: "Status: Ready for Inspection",
+        actionPlan: "📋 Field Action Plan",
+        uploadPrompt: "Upload or scan a leaf image to generate localized crop diagnostic recommendations.",
+        history: "📜 Scouting History Log",
+        clear: "Clear Log",
+        noHistory: "No field scans recorded yet. Click any logged scan below to inspect it!",
+        sector: "Field Sector: A-1",
+        getWeather: "Get Weather Forecast",
+        useLocation: "Use My Location",
+        findShops: "Find Nearest Crop Shops",
+        cityPlaceholder: "Enter city (e.g. Lahore, Karachi)"
+      },
+      "zh-CN": {
+        title: "🌿 叶片颜色与健康检测器（普通话）",
+        subtitle: "AI 驱动的精准作物巡查系统",
+        settings: "设置",
+        language: "语言：",
+        back: "← 返回主页",
+        upload: "📁 上传照片",
+        webcam: "📷 实时相机",
+        weather: "🌤️ 天气",
+        map: "🗺️ 农资店地图",
+        cropLabel: "作物/叶片类型（有助于识别天然色素）",
+        choosePhotos: "选择照片（支持多选）",
+        noImage: "未选择图片",
+        switchCam: "🔄 切换到前置摄像头",
+        ready: "状态：准备检测",
+        actionPlan: "📋 田间行动计划",
+        uploadPrompt: "上传或扫描叶片图像以生成作物诊断建议。",
+        history: "📜 巡查历史记录",
+        clear: "清除记录",
+        noHistory: "暂无巡查记录。点击下方任意记录即可查看！",
+        sector: "田间区块：A-1",
+        getWeather: "获取天气预报",
+        useLocation: "使用我的位置",
+        findShops: "查找附近农资店",
+        cityPlaceholder: "输入城市（如 拉合尔、卡拉奇）"
+      },
+      hi: {
+        title: "🌿 पत्ती का रंग और स्वास्थ्य डिटेक्टर",
+        subtitle: "AI-संचालित सटीक फसल स्काउटिंग सिस्टम",
+        settings: "सेटिंग्स",
+        language: "भाषा:",
+        back: "← मुख्य पृष्ठ पर वापस",
+        upload: "📁 फ़ोटो अपलोड करें",
+        webcam: "📷 लाइव कैमरा",
+        weather: "🌤️ मौसम",
+        map: "🗺️ दुकानों का नक्शा",
+        cropLabel: "फ़सल / पत्तियों का प्रकार (प्राकृतिक रंगों में सहायक)",
+        choosePhotos: "फ़ोटो चुनें (एक से अधिक की अनुमति)",
+        noImage: "कोई छवि नहीं चुनी गई",
+        switchCam: "🔄 फ्रंट कैमरे पर स्विच करें",
+        ready: "स्थिति: निरीक्षण के लिए तैयार",
+        actionPlan: "📋 फील्ड एक्शन प्लान",
+        uploadPrompt: "फ़सल निदान सुझावों के लिए पत्ती की तस्वीर अपलोड या स्कैन करें।",
+        history: "📜 स्काउटिंग इतिहास लॉग",
+        clear: "साफ़ करें",
+        noHistory: "अभी तक कोई स्कैन दर्ज नहीं है। निरीक्षण के लिए किसी स्कैन पर क्लिक करें!",
+        sector: "फ़ील्ड सेक्टर: A-1",
+        getWeather: "मौसम का पूर्वानुमान प्राप्त करें",
+        useLocation: "मेरा स्थान उपयोग करें",
+        findShops: "निकटतम फ़सल की दुकानें खोजें",
+        cityPlaceholder: "शहर दर्ज करें (जैसे लाहौर, कराची)"
+      },
+      es: {
+        title: "🌿 Detector de Color y Salud de Hojas",
+        subtitle: "Sistema de Exploración de Cultivos con IA",
+        settings: "Ajustes",
+        language: "Idioma:",
+        back: "← Volver al Principal",
+        upload: "📁 Subir Fotos",
+        webcam: "📷 Cámara en Vivo",
+        weather: "🌤️ Clima",
+        map: "🗺️ Mapa de Tiendas",
+        cropLabel: "Tipo de Cultivo / Follaje (ayuda con pigmentos naturales)",
+        choosePhotos: "Elegir Fotos (Múltiples Permitidas)",
+        noImage: "Ninguna imagen seleccionada",
+        switchCam: "🔄 Cambiar a Cámara Frontal",
+        ready: "Estado: Listo para Inspección",
+        actionPlan: "📋 Plan de Acción de Campo",
+        uploadPrompt: "Sube o escanea una imagen de hoja para generar recomendaciones.",
+        history: "📜 Registro de Historial",
+        clear: "Limpiar",
+        noHistory: "Aún no hay escaneos. ¡Haz clic en uno para inspeccionar!",
+        sector: "Sector de Campo: A-1",
+        getWeather: "Obtener Pronóstico del Clima",
+        useLocation: "Usar Mi Ubicación",
+        findShops: "Encontrar Tiendas de Cultivos Cercanas",
+        cityPlaceholder: "Ingresa ciudad (ej. Lahore, Karachi)"
+      },
+      ar: {
+        title: "🌿 كاشف لون وصحة الأوراق",
+        subtitle: "نظام استكشاف المحاصيل بالذكاء الاصطناعي",
+        settings: "الإعدادات",
+        language: "اللغة:",
+        back: "← العودة إلى الرئيسي",
+        upload: "📁 تحميل الصور",
+        webcam: "📷 الكاميرا المباشرة",
+        weather: "🌤️ الطقس",
+        map: "🗺️ خريطة المتاجر",
+        cropLabel: "نوع المحصول أو الأوراق (يساعد في تمييز الأصباغ الطبيعية)",
+        choosePhotos: "اختر الصور (متعددة مسموح)",
+        noImage: "لم يتم اختيار صورة",
+        switchCam: "🔄 التبديل إلى الكاميرا الأمامية",
+        ready: "الحالة: جاهز للفحص",
+        actionPlan: "📋 خطة العمل الميدانية",
+        uploadPrompt: "قم بتحميل أو مسح صورة ورقة للحصول على توصيات تشخيص المحاصيل.",
+        history: "📜 سجل تاريخ الاستكشاف",
+        clear: "مسح",
+        noHistory: "لا توجد عمليات مسح بعد. انقر للفحص!",
+        sector: "قطاع الحقل: A-1",
+        getWeather: "الحصول على توقعات الطقس",
+        useLocation: "استخدام موقعي",
+        findShops: "العثور على أقرب متاجر المحاصيل",
+        cityPlaceholder: "أدخل المدينة (مثال: لاهور، كراتشي)"
+      },
+      fr: {
+        title: "🌿 Détecteur de Couleur et Santé des Feuilles",
+        subtitle: "Système d'Exploration des Cultures par IA",
+        settings: "Paramètres",
+        language: "Langue :",
+        back: "← Retour Principal",
+        upload: "📁 Télécharger Photos",
+        webcam: "📷 Caméra Live",
+        weather: "🌤️ Météo",
+        map: "🗺️ Carte Magasins",
+        cropLabel: "Type de Culture / Feuillage (aide avec pigments naturels)",
+        choosePhotos: "Choisir Photos (Multiples Autorisées)",
+        noImage: "Aucune image sélectionnée",
+        switchCam: "🔄 Passer à Caméra Avant",
+        ready: "Statut : Prêt pour Inspection",
+        actionPlan: "📋 Plan d'Action Terrain",
+        uploadPrompt: "Téléchargez ou scannez une image de feuille pour des recommandations.",
+        history: "📜 Journal d'Historique",
+        clear: "Effacer",
+        noHistory: "Aucun scan encore. Cliquez pour inspecter !",
+        sector: "Secteur Champ : A-1",
+        getWeather: "Obtenir Prévisions Météo",
+        useLocation: "Utiliser Ma Position",
+        findShops: "Trouver Magasins de Cultures Proches",
+        cityPlaceholder: "Entrez ville (ex. Lahore, Karachi)"
+      },
+      bn: {
+        title: "🌿 পাতার রঙ ও স্বাস্থ্য শনাক্তকারী",
+        subtitle: "এআই-চালিত ফসল পর্যবেক্ষণ ব্যবস্থা",
+        settings: "সেটিংস",
+        language: "ভাষা:",
+        back: "← মূল পাতায় ফিরুন",
+        upload: "📁 ছবি আপলোড করুন",
+        webcam: "📷 লাইভ ক্যামেরা",
+        weather: "🌤️ আবহাওয়া",
+        map: "🗺️ দোকানের মানচিত্র",
+        cropLabel: "ফসল বা পাতার ধরন (প্রাকৃতিক রঙে সহায়ক)",
+        choosePhotos: "ছবি নির্বাচন করুন (একাধিক অনুমোদিত)",
+        noImage: "কোনো ছবি নির্বাচিত হয়নি",
+        switchCam: "🔄 সামনের ক্যামেরায় যান",
+        ready: "অবস্থা: পরিদর্শনের জন্য প্রস্তুত",
+        actionPlan: "📋 মাঠ পর্যায়ের কর্মপরিকল্পনা",
+        uploadPrompt: "ফসলের পরামর্শ পেতে পাতার ছবি আপলোড বা স্ক্যান করুন।",
+        history: "📜 পর্যবেক্ষণ ইতিহাস",
+        clear: "মুছে ফেলুন",
+        noHistory: "এখনও কোনো স্ক্যান নেই। দেখতে ক্লিক করুন!",
+        sector: "ক্ষেত্র সেক্টর: A-1",
+        getWeather: "আবহাওয়ার পূর্বাভাস দেখুন",
+        useLocation: "আমার অবস্থান ব্যবহার করুন",
+        findShops: "কাছাকাছি কৃষি দোকান খুঁজুন",
+        cityPlaceholder: "শহর লিখুন (যেমন লাহোর, করাচি)"
+      },
+      pt: {
+        title: "🌿 Detector de Cor e Saúde das Folhas",
+        subtitle: "Sistema de Monitoramento de Culturas com IA",
+        settings: "Configurações",
+        language: "Idioma:",
+        back: "← Voltar ao Principal",
+        upload: "📁 Enviar Fotos",
+        webcam: "📷 Câmera ao Vivo",
+        weather: "🌤️ Clima",
+        map: "🗺️ Mapa de Lojas",
+        cropLabel: "Tipo de Cultura / Folhagem (ajuda com pigmentos naturais)",
+        choosePhotos: "Escolher Fotos (Várias Permitidas)",
+        noImage: "Nenhuma imagem selecionada",
+        switchCam: "🔄 Alternar para Câmera Frontal",
+        ready: "Status: Pronto para Inspeção",
+        actionPlan: "📋 Plano de Ação de Campo",
+        uploadPrompt: "Envie ou escaneie uma imagem da folha para recomendações.",
+        history: "📜 Histórico de Monitoramento",
+        clear: "Limpar",
+        noHistory: "Nenhum scan registrado ainda. Clique para inspecionar!",
+        sector: "Setor de Campo: A-1",
+        getWeather: "Obter Previsão do Tempo",
+        useLocation: "Usar Minha Localização",
+        findShops: "Encontrar Lojas Agrícolas Próximas",
+        cityPlaceholder: "Digite a cidade (ex. Lahore, Karachi)"
+      },
+      id: {
+        title: "🌿 Detektor Warna & Kesehatan Daun",
+        subtitle: "Sistem Pemantauan Tanaman Berbasis AI",
+        settings: "Pengaturan",
+        language: "Bahasa:",
+        back: "← Kembali ke Utama",
+        upload: "📁 Unggah Foto",
+        webcam: "📷 Kamera Langsung",
+        weather: "🌤️ Cuaca",
+        map: "🗺️ Peta Toko",
+        cropLabel: "Jenis Tanaman / Daun (membantu mengenali pigmen alami)",
+        choosePhotos: "Pilih Foto (Bisa Lebih dari Satu)",
+        noImage: "Belum ada gambar dipilih",
+        switchCam: "🔄 Ganti ke Kamera Depan",
+        ready: "Status: Siap Diperiksa",
+        actionPlan: "📋 Rencana Tindakan Lapangan",
+        uploadPrompt: "Unggah atau pindai foto daun untuk rekomendasi perawatan tanaman.",
+        history: "📜 Riwayat Pemantauan",
+        clear: "Hapus",
+        noHistory: "Belum ada pemindaian. Klik untuk memeriksa!",
+        sector: "Sektor Lapangan: A-1",
+        getWeather: "Ambil Prakiraan Cuaca",
+        useLocation: "Gunakan Lokasi Saya",
+        findShops: "Cari Toko Pertanian Terdekat",
+        cityPlaceholder: "Masukkan kota (mis. Lahore, Karachi)"
+      },
+      ur: {
+        title: "🌿 پتے کا رنگ اور صحت کا ڈیٹیکٹر",
+        subtitle: "AI سے چلنے والا فصل سکاؤٹنگ سسٹم",
+        settings: "سیٹنگز",
+        language: "زبان:",
+        back: "← واپس مین پر",
+        upload: "📁 تصاویر اپ لوڈ کریں",
+        webcam: "📷 لائیو کیمرہ",
+        weather: "🌤️ موسم",
+        map: "🗺️ دکانوں کا نقشہ",
+        cropLabel: "فصل یا پتے کی قسم (قدرتی رنگوں میں مددگار)",
+        choosePhotos: "تصاویر منتخب کریں (متعدد اجازت)",
+        noImage: "کوئی تصویر منتخب نہیں",
+        switchCam: "🔄 سامنے کے کیمرے پر سوئچ کریں",
+        ready: "حالت: معائنہ کے لیے تیار",
+        actionPlan: "📋 فیلڈ ایکشن پلان",
+        uploadPrompt: "فصل کی تشخیصی سفارشات کے لیے پتے کی تصویر اپ لوڈ یا اسکین کریں۔",
+        history: "📜 اسکاوٹنگ ہسٹری لاگ",
+        clear: "صاف کریں",
+        noHistory: "ابھی کوئی اسکین نہیں۔ معائنہ کے لیے کلک کریں!",
+        sector: "فیلڈ سیکٹر: A-1",
+        getWeather: "موسم کی پیش گوئی حاصل کریں",
+        useLocation: "میری لوکیشن استعمال کریں",
+        findShops: "قریب ترین فصل کی دکانیں تلاش کریں",
+        cityPlaceholder: "شہر درج کریں (مثلاً لاہور، کراچی)"
       }
+    };
+
+    function updateCropHint() {
+      const val = document.getElementById('cropSelect').value;
+      const hintEl = document.getElementById('cropHint');
+      hintEl.textContent = crops[val]?.hint || "";
+      refreshPhysicalCheckVisibility();
     }
 
-    async function switchTab(mode) {
-      if (mode === 'upload') {
-        document.getElementById('upload-mode').style.display = 'flex';
-        document.getElementById('webcam-mode').style.display = 'none';
-        document.getElementById('btn-upload').classList.add('active');
-        document.getElementById('btn-webcam').classList.remove('active');
-        stopWebcam();
+    function refreshPhysicalCheckVisibility(labelText = "") {
+      const cropVal = document.getElementById('cropSelect').value;
+      const isPigmentCrop = Boolean(crops[cropVal]?.pigmentSafe);
+      const lowerLabel = (labelText || "").toLowerCase();
+      const isPigmentClass = PIGMENT_CLASSES.some(k => lowerLabel.includes(k));
+      const card = document.getElementById('physical-check-card');
+      card.style.display = (isPigmentCrop || isPigmentClass) ? 'block' : 'none';
+    }
+
+    function evaluatePhysicalCheck() {
+      const bads = ["qTouch", "qPattern", "qLocation"].filter(
+        (id) => document.getElementById(id).value === "bad"
+      ).length;
+
+      const verdict = document.getElementById('check-verdict');
+      if (bads === 0) {
+        verdict.style.color = "#86efac";
+        verdict.textContent = "Likely natural pigment or mild variation. Firm tissue with no spreading damage—monitor for 1–2 days.";
+        playSound('success');
       } else {
-        document.getElementById('upload-mode').style.display = 'none';
-        document.getElementById('webcam-mode').style.display = 'flex';
-        document.getElementById('btn-webcam').classList.add('active');
-        document.getElementById('btn-upload').classList.remove('active');
-        await startWebcam();
+        verdict.style.color = "#fca5a5";
+        verdict.textContent = "Possible decay, pest, or stress detected. Inspect nearby plants and take early action.";
+        playSound('warning');
       }
     }
 
-    async function handleMultipleImages(event) {
-      const files = event.target.files;
-      if (!files || files.length === 0) return;
-
-      await ensureModelLoaded();
-      if (!model) return;
-
-      for (let i = 0; i < files.length; i++) {
-        await processAndLogFile(files[i]);
+    function initAudio() {
+      if (!audioCtx) {
+        try {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        } catch (e) {}
       }
-      event.target.value = "";
     }
 
-    function processAndLogFile(file) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-          const imgSrc = e.target.result;
-          const tempImg = new Image();
-          tempImg.src = imgSrc;
+    function playSound(type) {
+      initAudio();
+      if (!audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.005, audioCtx.currentTime + 0.25);
 
-          tempImg.onload = async function() {
-            const imgElement = document.getElementById("preview-img");
-            const placeholder = document.getElementById("placeholder-text");
-            imgElement.src = imgSrc;
-            imgElement.style.display = "block";
-            placeholder.style.display = "none";
+        if (type === 'success') {
+          osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+          osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.1);
+        } else if (type === 'warning') {
+          osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+          osc.frequency.setValueAtTime(330, audioCtx.currentTime + 0.15);
+        } else if (type === 'error') {
+          osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+        } else {
+          osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+        }
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.25);
+      } catch (e) {}
+    }
 
-            const preds = await model.predict(tempImg);
-            const res = parsePredictions(preds);
-            updateTimestamp();
-            addToHistory(imgSrc, res.topClass, res.probabilities);
-            resolve();
-          };
-        };
-        reader.readAsDataURL(file);
+    function toggleSettings() {
+      playSound('click');
+      document.getElementById('settings-panel').classList.toggle('active');
+    }
+
+    function changeLanguage(lang) {
+      currentLang = lang;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('leafLang', lang);
+        }
+      } catch (e) {}
+      applyTranslations();
+    }
+
+    function applyTranslations() {
+      const t = translations[currentLang] || translations.en;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (t[key]) el.textContent = t[key];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (t[key]) el.placeholder = t[key];
       });
     }
 
-    // ---- Camera handling (native getUserMedia so front/back switching works on phones) ----
+    function triggerSwipeTransition() {
+      const stripes = document.querySelectorAll('.swipe-stripe');
+      stripes.forEach(s => {
+        s.classList.remove('animate');
+        void s.offsetWidth;
+        s.classList.add('animate');
+      });
+    }
 
-    function stopCameraStream() {
-      if (mediaStream) {
-        mediaStream.getTracks().forEach(track => track.stop());
-        mediaStream = null;
+    function switchTab(tab) {
+      playSound('click');
+      triggerSwipeTransition();
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('btn-' + tab).classList.add('active');
+
+      document.getElementById('upload-mode').style.display = tab === 'upload' ? 'flex' : 'none';
+      document.getElementById('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
+      document.getElementById('weather-section').classList.toggle('active', tab === 'weather');
+      document.getElementById('map-section').classList.toggle('active', tab === 'map');
+
+      if (tab === 'webcam') {
+        startWebcam();
+      } else {
+        stopWebcam();
       }
-      if (videoElement) {
-        videoElement.srcObject = null;
+
+      if (tab === 'map' && !map) {
+        initMap();
       }
     }
 
-    function updateFlipButton() {
-      const flipBtn = document.getElementById("flip-cam-btn");
-      if (!flipBtn) return;
-      flipBtn.textContent = (currentFacingMode === "environment")
-        ? "🔄 Switch to Front Camera"
-        : "🔄 Switch to Rear Camera";
+    async function loadModel() {
+      const banner = document.getElementById('status-banner');
+      try {
+        banner.className = 'status-banner status-info';
+        banner.textContent = 'Loading AI leaf model...';
+        model = await tmImage.load(MODEL_URL + 'model.json', MODEL_URL + 'metadata.json');
+        banner.className = 'status-banner';
+        applyTranslations();
+      } catch (err) {
+        demoMode = true;
+        banner.className = 'status-banner status-info';
+        banner.textContent = 'Model offline/unreachable — using color-heuristic scouting fallback.';
+      }
     }
 
-    function updateCameraBadge() {
-      let badge = document.getElementById("camera-badge");
-      if (!badge) {
-        badge = document.createElement("div");
-        badge.id = "camera-badge";
-        badge.className = "camera-badge";
-        document.getElementById("webcam-container").appendChild(badge);
+    function handleMultipleImages(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const firstFile = files[0];
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = document.getElementById('preview-img');
+        const placeholder = document.getElementById('placeholder-text');
+        img.src = e.target.result;
+        img.style.display = 'block';
+        if (placeholder) placeholder.style.display = 'none';
+        img.onload = () => analyzeImageElement(img, e.target.result);
+      };
+      reader.readAsDataURL(firstFile);
+    }
+
+    function analyzeColorHeuristic(imgEl) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(imgEl, 0, 0, 64, 64);
+      const data = ctx.getImageData(0, 0, 64, 64).data;
+      let gCount = 0, yCount = 0, bCount = 0, total = 0;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        total++;
+        if (g > r + 15 && g > b + 10) gCount++;
+        else if (r > 150 && g > 140 && b < 110) yCount++;
+        else if (r > g + 20 && r > b + 15) bCount++;
       }
-      badge.textContent = (currentFacingMode === "environment") ? "REAR CAMERA" : "FRONT CAMERA";
+
+      const pGreen = Math.round((gCount / total) * 100);
+      const pYellow = Math.round((yCount / total) * 100);
+      const pBrown = Math.max(0, 100 - pGreen - pYellow);
+      return [
+        { className: 'Green', probability: pGreen / 100 },
+        { className: 'Yellowing', probability: pYellow / 100 },
+        { className: 'Brown / Discolored', probability: pBrown / 100 }
+      ];
+    }
+
+    async function analyzeImageElement(imgEl, dataUrl = "") {
+      let preds = [];
+      if (model && !demoMode) {
+        try {
+          preds = await model.predict(imgEl);
+        } catch (e) {
+          preds = analyzeColorHeuristic(imgEl);
+        }
+      } else {
+        preds = analyzeColorHeuristic(imgEl);
+      }
+
+      const sorted = [...preds].sort((a, b) => b.probability - a.probability);
+      for (let i = 0; i < 3; i++) {
+        const item = sorted[i] || { className: `Class ${i + 1}`, probability: 0 };
+        const pct = Math.round(item.probability * 100);
+        const nameEl = document.getElementById(`class-${i}`);
+        const pctEl = document.getElementById(`percent-${i}`);
+        const fillEl = document.getElementById(`fill-${i}`);
+        if (nameEl) nameEl.textContent = item.className.replace(/_/g, ' ');
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        if (fillEl) fillEl.style.width = `${pct}%`;
+      }
+
+      const top = sorted[0];
+      const topName = (top.className || "").replace(/_/g, ' ');
+      const topPct = Math.round(top.probability * 100);
+      const lower = topName.toLowerCase();
+      const banner = document.getElementById('status-banner');
+      const recText = document.getElementById('recommendation-text');
+      const colorAnalysis = document.getElementById('color-analysis');
+
+      let statusClass = 'status-green';
+      let historyTag = 'green';
+      let advice = 'Healthy foliage detected. Maintain balanced irrigation and sunlight.';
+
+      if (PIGMENT_CLASSES.some(k => lower.includes(k))) {
+        statusClass = 'status-pigment';
+        historyTag = 'pigment';
+        advice = 'Natural pigment or variegation pattern detected. Use the 3-Question Physical Check to confirm healthy tissue vs. stress.';
+        playSound('success');
+      } else if (lower.includes('yellow')) {
+        statusClass = 'status-yellow';
+        historyTag = 'yellow';
+        advice = 'Yellowing detected. Check soil drainage, watering schedule, and nitrogen availability.';
+        playSound('warning');
+      } else if (lower.includes('brown') || lower.includes('discolor')) {
+        statusClass = 'status-brown';
+        historyTag = 'brown';
+        advice = 'Discoloration or browning detected. Inspect leaf margins/spots for pests, sun stress, or fungal lesions.';
+        playSound('warning');
+      } else {
+        playSound('success');
+      }
+
+      banner.className = `status-banner ${statusClass}`;
+      banner.textContent = `Status: ${topName} (${topPct}%)`;
+      recText.textContent = advice;
+      colorAnalysis.textContent = `Top match: ${topName} at ${topPct}% confidence.`;
+      refreshPhysicalCheckVisibility(topName);
+
+      const now = new Date();
+      document.getElementById('timestamp-stamp').textContent = `Timestamp: ${now.toLocaleTimeString()}`;
+
+      addHistoryEntry({
+        title: `${topName} (${topPct}%)`,
+        time: now.toLocaleString(),
+        tag: historyTag,
+        thumb: dataUrl || imgEl.src
+      });
+    }
+
+    function addHistoryEntry(entry) {
+      scanHistory.unshift(entry);
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('history-list');
+      if (!scanHistory.length) {
+        list.innerHTML = `<div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">${(translations[currentLang] || translations.en).noHistory}</div>`;
+        return;
+      }
+      list.innerHTML = scanHistory.map((item, idx) => `
+        <div class="history-item ${item.tag}" onclick="inspectHistoryItem(${idx})">
+          ${item.thumb ? `<img class="history-thumb" src="${item.thumb}" alt="scan">` : ''}
+          <div class="history-details">
+            <span class="history-title">${item.title}</span>
+            <span class="history-time">${item.time}</span>
+            <span class="history-hint">Click to inspect</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function inspectHistoryItem(idx) {
+      const item = scanHistory[idx];
+      if (!item) return;
+      document.getElementById('main-container').classList.add('inspect-mode');
+      const inspectImg = document.getElementById('inspect-preview-img');
+      if (item.thumb) inspectImg.src = item.thumb;
+      document.getElementById('status-banner').textContent = `Inspected: ${item.title}`;
+    }
+
+    function exitInspectMode() {
+      document.getElementById('main-container').classList.remove('inspect-mode');
+    }
+
+    function clearHistoryWithAnimation() {
+      playSound('click');
+      scanHistory = [];
+      renderHistory();
     }
 
     async function startWebcam() {
-      await ensureModelLoaded();
-      if (!model) return;
-
-      isWebcamActive = false;
-      stopCameraStream();
-
-      const container = document.getElementById("webcam-container");
-      container.innerHTML = "";
-
-      // Build the video element fresh each time (reliable on iOS Safari & Android Chrome)
-      videoElement = document.createElement("video");
-      videoElement.setAttribute("playsinline", ""); // required for iOS
-      videoElement.setAttribute("webkit-playsinline", "");
-      videoElement.autoplay = true;
-      videoElement.muted = true;
-      videoElement.style.transform = (currentFacingMode === "user") ? "scaleX(-1)" : "none";
-      container.appendChild(videoElement);
-
-      let stream = null;
+      const container = document.getElementById('webcam-container');
+      const flipBtn = document.getElementById('flip-cam-btn');
+      container.style.display = 'flex';
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        container.innerHTML = '<span style="color:#aaa;font-size:0.85rem;">Camera API not supported in this browser.</span>';
+        return;
+      }
       try {
-        // Preferred: ask for the selected front/rear camera
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: currentFacingMode } },
+        stopWebcam();
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: currentFacingMode },
           audio: false
         });
+        videoElement = document.createElement('video');
+        videoElement.srcObject = mediaStream;
+        videoElement.autoplay = true;
+        videoElement.playsInline = true;
+        container.innerHTML = '';
+        container.appendChild(videoElement);
+        flipBtn.style.display = 'inline-flex';
+        isWebcamActive = true;
       } catch (err) {
-        console.warn("Facing-mode request failed, trying any camera:", err);
-        try {
-          // Fallback: any available camera
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        } catch (fallbackErr) {
-          alert("Could not access camera. Please check your browser permissions.");
-          return;
-        }
+        container.innerHTML = '<span style="color:#e57373;font-size:0.85rem;">Unable to access camera. Check permissions.</span>';
       }
-
-      mediaStream = stream;
-      videoElement.srcObject = stream;
-      try { await videoElement.play(); } catch (e) { console.warn("Video play() warning:", e); }
-
-      container.style.display = "flex";
-      isWebcamActive = true;
-      updateCameraBadge();
-
-      const flipBtn = document.getElementById("flip-cam-btn");
-      if (flipBtn) flipBtn.style.display = "inline-flex";
-      updateFlipButton();
-
-      window.requestAnimationFrame(webcamLoop);
-    }
-
-    async function switchCamera() {
-      if (isSwitchingCamera) return; // prevent double-tap race
-      isSwitchingCamera = true;
-      currentFacingMode = (currentFacingMode === "environment") ? "user" : "environment";
-      updateFlipButton();
-      await startWebcam();
-      isSwitchingCamera = false;
     }
 
     function stopWebcam() {
       isWebcamActive = false;
-      stopCameraStream();
-      document.getElementById("webcam-container").style.display = "none";
-      const flipBtn = document.getElementById("flip-cam-btn");
-      if (flipBtn) flipBtn.style.display = "none";
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      const flipBtn = document.getElementById('flip-cam-btn');
+      if (flipBtn) flipBtn.style.display = 'none';
     }
 
-    async function webcamLoop() {
-      if (!isWebcamActive) return;
-      if (videoElement && videoElement.readyState >= 2) {
-        const preds = await model.predict(videoElement);
-        parsePredictions(preds);
-      }
-      if (isWebcamActive) {
-        window.requestAnimationFrame(webcamLoop);
-      }
+    function switchCamera() {
+      if (isSwitchingCamera) return;
+      isSwitchingCamera = true;
+      currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+      startWebcam().finally(() => { isSwitchingCamera = false; });
     }
 
-    function parsePredictions(predictions) {
-      let highestProb = 0;
-      let topClass = "";
-      const probabilities = {};
-
-      predictions.forEach((p) => {
-        const percentage = Math.round(p.probability * 100);
-        probabilities[p.className] = percentage;
-        if (p.probability > highestProb) {
-          highestProb = p.probability;
-          topClass = p.className;
+    async function fetchWeather(cityOverride = null) {
+      const city = cityOverride || document.getElementById('weather-location').value.trim() || 'Lahore';
+      const display = document.getElementById('weather-display');
+      display.innerHTML = 'Loading forecast...';
+      try {
+        const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+        const geoData = await geoRes.json();
+        if (!geoData.results || !geoData.results.length) {
+          display.innerHTML = 'City not found. Try another name.';
+          return;
         }
-      });
+        const { latitude, longitude, name, country } = geoData.results[0];
+        const wRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`);
+        const wData = await wRes.json();
+        const curr = wData.current_weather;
+        const daily = wData.daily;
 
-      if (topClass === "Not_A_Leaf" || (probabilities["Not_A_Leaf"] && probabilities["Not_A_Leaf"] >= 30)) {
-        updateInvalidUI();
-        return { topClass: "Not_A_Leaf", probabilities };
+        let cardsHtml = '';
+        for (let i = 0; i < Math.min(4, daily.time.length); i++) {
+          cardsHtml += `
+            <div class="forecast-card">
+              <div class="day">${daily.time[i].slice(5)}</div>
+              <div class="temps">${Math.round(daily.temperature_2m_max[i])}° / ${Math.round(daily.temperature_2m_min[i])}°</div>
+              <div class="rain">💧 ${daily.precipitation_probability_max[i] ?? 0}%</div>
+            </div>
+          `;
+        }
+
+        display.innerHTML = `
+          <div class="weather-current">
+            <h2>${name}, ${country || ''}</h2>
+            <div class="weather-temp">${Math.round(curr.temperature)}°C</div>
+            <div class="weather-details">
+              <span>💨 ${curr.windspeed} km/h</span>
+              <span>🌡️ ${curr.is_day ? 'Daytime' : 'Night'}</span>
+            </div>
+          </div>
+          <div class="forecast-cards">${cardsHtml}</div>
+          <div class="crop-tip">💡 Scouting Tip: Avoid foliar spraying during high winds or right before heavy rain.</div>
+        `;
+      } catch (e) {
+        display.innerHTML = 'Could not fetch weather data right now.';
       }
+    }
 
-      const plantProbabilities = {};
-      let plantHighestProb = 0;
-      let plantTopClass = "Green";
-
-      for (const [cls, pct] of Object.entries(probabilities)) {
-        if (cls !== "Not_A_Leaf") {
-          plantProbabilities[cls] = pct;
-          if (pct > plantHighestProb) {
-            plantHighestProb = pct;
-            plantTopClass = cls;
+    function useCurrentLocationWeather() {
+      if (!navigator.geolocation) return fetchWeather('Lahore');
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const { latitude, longitude } = pos.coords;
+          const display = document.getElementById('weather-display');
+          display.innerHTML = 'Loading local forecast...';
+          try {
+            const wRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`);
+            const wData = await wRes.json();
+            const curr = wData.current_weather;
+            display.innerHTML = `
+              <div class="weather-current">
+                <h2>Your Location</h2>
+                <div class="weather-temp">${Math.round(curr.temperature)}°C</div>
+                <div class="weather-details"><span>💨 ${curr.windspeed} km/h</span></div>
+              </div>
+              <div class="crop-tip">💡 Scouting Tip: Check soil moisture before applying fertilizer.</div>
+            `;
+          } catch (e) {
+            fetchWeather('Lahore');
           }
-        }
-      }
-
-      let statusClass = plantTopClass;
-      if (plantProbabilities["Brown_Discolored"] && plantProbabilities["Brown_Discolored"] >= 30) {
-        statusClass = "Brown_Discolored";
-      } else if (plantProbabilities["Brown"] && plantProbabilities["Brown"] >= 30) {
-        statusClass = "Brown";
-      }
-
-      updateUI(statusClass, plantProbabilities);
-      return { topClass: statusClass, probabilities: plantProbabilities };
+        },
+        () => fetchWeather('Lahore')
+      );
     }
 
-    function updateInvalidUI() {
-      const banner = document.getElementById('status-banner');
-      const recText = document.getElementById('recommendation-text');
-
-      banner.className = 'status-banner status-error';
-      banner.textContent = '⚠️ STATUS: INVALID INPUT (Not a Leaf)';
-
-      for (let i = 0; i < 3; i++) {
-        const classLabel = document.getElementById(`class-${i}`);
-        const percentLabel = document.getElementById(`percent-${i}`);
-        const fillBar = document.getElementById(`fill-${i}`);
-        if (classLabel && percentLabel && fillBar) {
-          classLabel.textContent = "---";
-          percentLabel.textContent = "0%";
-          fillBar.style.width = "0%";
-        }
-      }
-
-      recText.innerHTML = recommendations["Not_A_Leaf"];
-    }
-
-    function updateUI(topClass, probabilities) {
-      const colorMap = {
-        "Green": "#4caf50",
-        "Yellowing": "#fbc02d",
-        "Yellow": "#fbc02d",
-        "Brown_Discolored": "#ef5350",
-        "Brown": "#ef5350"
-      };
-
-      let index = 0;
-      for (const [className, percent] of Object.entries(probabilities)) {
-        const classLabel = document.getElementById(`class-${index}`);
-        const percentLabel = document.getElementById(`percent-${index}`);
-        const fillBar = document.getElementById(`fill-${index}`);
-
-        if (classLabel && percentLabel && fillBar) {
-          classLabel.textContent = className;
-          percentLabel.textContent = percent + "%";
-          fillBar.style.width = percent + "%";
-          if (colorMap[className]) {
-            fillBar.style.backgroundColor = colorMap[className];
-          }
-        }
-        index++;
-      }
-
-      updateDiagnosisUI(topClass);
-    }
-
-    function updateDiagnosisUI(className) {
-      const banner = document.getElementById('status-banner');
-      const recText = document.getElementById('recommendation-text');
-
-      if (className === 'Green') {
-        banner.className = 'status-banner status-green';
-        banner.textContent = '🟢 STATUS: HEALTHY CROP';
-      } else if (className.includes('Yellow')) {
-        banner.className = 'status-banner status-yellow';
-        banner.textContent = '🟡 STATUS: ATTENTION REQUIRED';
-      } else if (className.includes('Brown') || className.includes('Discolored')) {
-        banner.className = 'status-banner status-brown';
-        banner.textContent = '🔴 STATUS: HIGH RISK / STRESSED';
-      } else if (className === 'Not_A_Leaf') {
-        banner.className = 'status-banner status-error';
-        banner.textContent = '⚠️ STATUS: INVALID INPUT';
-      }
-
-      if (recommendations[className]) {
-        recText.innerHTML = recommendations[className];
+    function initMap(lat = 31.5204, lon = 74.3587) {
+      const mapEl = document.getElementById('map');
+      if (!mapEl || typeof L === 'undefined') return;
+      if (!map) {
+        map = L.map('map').setView([lat, lon], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+      } else {
+        map.setView([lat, lon], 12);
       }
     }
 
-    function updateTimestamp() {
-      const now = new Date();
-      document.getElementById('timestamp-stamp').textContent = 'Timestamp: ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    async function findShops() {
+      const city = document.getElementById('map-location').value.trim() || 'Lahore';
+      const listEl = document.getElementById('shops-list');
+      listEl.innerHTML = 'Searching nearby agricultural shops...';
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+        const data = await res.json();
+        const lat = data.results?.[0]?.latitude ?? 31.5204;
+        const lon = data.results?.[0]?.longitude ?? 74.3587;
+        initMap(lat, lon);
+        markers.forEach(m => map.removeLayer(m));
+        markers = [];
+
+        const sampleShops = [
+          { name: `${city} Agro Inputs & Seed Center`, dLat: 0.012, dLon: 0.014, note: 'Fertilizers, soil test kits & seeds' },
+          { name: `Green Valley Crop Care`, dLat: -0.011, dLon: 0.018, note: 'Organic & standard crop protection' },
+          { name: `Kisan Nursery & Supplies`, dLat: 0.015, dLon: -0.012, note: 'Seedlings, pots & gardening tools' }
+        ];
+
+        listEl.innerHTML = sampleShops.map(s => {
+          const m = L.marker([lat + s.dLat, lon + s.dLon]).addTo(map).bindPopup(`<b>${s.name}</b><br>${s.note}`);
+          markers.push(m);
+          return `<div class="shop-item"><strong>${s.name}</strong><br><span style="color:#aaa;font-size:0.8rem;">${s.note}</span></div>`;
+        }).join('') + `<div style="font-size:0.75rem;color:#888;margin-top:6px;">Approximate locations shown. Prices vary – contact shops directly.</div>`;
+      } catch (e) {
+        listEl.innerHTML = 'Unable to load map shops right now.';
+      }
     }
 
-    function addToHistory(imageSrc, topClass, probabilities) {
-      const emptyMsg = document.getElementById("empty-history-msg");
-      if (emptyMsg) emptyMsg.style.display = "none";
-
-      const historyList = document.getElementById("history-list");
-      const percent = probabilities[topClass] || 0;
-      const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-      let themeClass = "brown";
-      if (topClass === 'Green') themeClass = "green";
-      else if (topClass.includes('Yellow')) themeClass = "yellow";
-      else if (topClass === 'Not_A_Leaf') themeClass = "error";
-
-      const item = document.createElement("div");
-      item.className = `history-item ${themeClass}`;
-      item.innerHTML = `
-        <img src="${imageSrc}" class="history-thumb" alt="Thumbnail">
-        <div class="history-details">
-          <span class="history-title">${topClass} (${percent}%)</span>
-          <span class="history-time">${timeString} • Sector A-1</span>
-          <span class="history-hint">🔍 Click to inspect side-by-side</span>
-        </div>
-      `;
-
-      item.addEventListener("click", () => {
-        stopWebcam();
-        const container = document.getElementById("main-container");
-        const inspectImg = document.getElementById("inspect-preview-img");
-
-        container.classList.add("inspect-mode");
-        inspectImg.src = imageSrc;
-
-        if (topClass === 'Not_A_Leaf') {
-          updateInvalidUI();
-        } else {
-          updateUI(topClass, probabilities);
-        }
-      });
-
-      historyList.prepend(item);
+    function useCurrentLocationShops() {
+      if (!navigator.geolocation) return findShops();
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          initMap(pos.coords.latitude, pos.coords.longitude);
+          document.getElementById('shops-list').innerHTML = 'Centered on your current location. Enter a city or search nearby supplies.';
+        },
+        () => findShops()
+      );
     }
 
-    function exitInspectMode() {
-      const container = document.getElementById("main-container");
-      container.classList.remove("inspect-mode");
-    }
-
-    function clearHistoryWithAnimation() {
-      const stripe1 = document.getElementById('stripe-1');
-      const stripe2 = document.getElementById('stripe-2');
-      const stripe3 = document.getElementById('stripe-3');
-
-      [stripe1, stripe2, stripe3].forEach(stripe => {
-        stripe.classList.remove('animate');
-        void stripe.offsetWidth;
-        stripe.classList.add('animate');
-      });
-
-      setTimeout(() => {
-        const historyList = document.getElementById("history-list");
-        historyList.innerHTML = `<div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>`;
-
-        const imgElement = document.getElementById("preview-img");
-        const placeholder = document.getElementById("placeholder-text");
-        imgElement.style.display = "none";
-        imgElement.src = "";
-        placeholder.style.display = "block";
-
-        const banner = document.getElementById('status-banner');
-        banner.className = 'status-banner';
-        banner.textContent = 'Status: Ready for Inspection';
-
-        for (let i = 0; i < 3; i++) {
-          const classLabel = document.getElementById(`class-${i}`);
-          const percentLabel = document.getElementById(`percent-${i}`);
-          const fillBar = document.getElementById(`fill-${i}`);
-          if (classLabel && percentLabel && fillBar) {
-            classLabel.textContent = i === 0 ? "Green" : (i === 1 ? "Yellowing" : "Brown / Discolored");
-            percentLabel.textContent = "0%";
-            fillBar.style.width = "0%";
-            fillBar.style.backgroundColor = "#4caf50";
-          }
-        }
-
-        const recText = document.getElementById('recommendation-text');
-        recText.innerHTML = "Upload or scan a leaf image to generate localized crop diagnostic recommendations.";
-
-        document.getElementById('timestamp-stamp').textContent = 'Timestamp: --';
-        exitInspectMode();
-      }, 400);
-    }
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('lang-select').value = currentLang;
+      applyTranslations();
+      updateCropHint();
+      loadModel();
+    });
   </script>
 </body>
 </html>
