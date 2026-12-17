@@ -90,6 +90,24 @@
       animation: pulse 0.6s ease;
     }
     .history-item { animation: fadeInUp 0.3s ease; }
+
+    @keyframes pageSlideOut {
+      0% { opacity: 1; transform: translateX(0) scale(1); }
+      45% { opacity: 0.35; transform: translateX(65px) scale(0.97); }
+      100% { opacity: 0; transform: translateX(-110%) scale(0.94); }
+    }
+    @keyframes pageSlideIn {
+      0% { opacity: 0; transform: translateX(110%) scale(0.95); }
+      65% { opacity: 0.85; transform: translateX(-8px) scale(1.01); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    .history-item.clearing-page {
+      animation: pageSlideOut 0.45s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+    .history-list.sliding-in {
+      animation: pageSlideIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
     .tab-btn, .action-btn, .custom-file-upload, .back-btn {
       transition: transform 0.15s ease, background 0.2s;
     }
@@ -474,7 +492,7 @@
         </div>
       </div>
 
-      <div class="inspect-right">
+      <div class="inspect-right" id="analysis-panel">
         <div id="status-banner" class="status-banner" data-i18n="ready">
           Status: Ready for Inspection
         </div>
@@ -910,10 +928,13 @@
     }
 
     function refreshPhysicalCheckVisibility() {
+      const activeTabBtn = document.querySelector('.tab-btn.active');
+      const activeId = activeTabBtn ? activeTabBtn.id : '';
+      const isToolTab = (activeId === 'btn-weather' || activeId === 'btn-map');
       const cropVal = document.getElementById('cropSelect').value;
       const isPigmentCrop = Boolean(crops[cropVal]?.pigmentSafe);
       const card = document.getElementById('physical-check-card');
-      card.style.display = isPigmentCrop ? 'block' : 'none';
+      card.style.display = (!isToolTab && isPigmentCrop) ? 'block' : 'none';
     }
 
     function evaluatePhysicalCheck() {
@@ -1010,10 +1031,45 @@
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.getElementById('btn-' + tab).classList.add('active');
 
+      const isToolTab = (tab === 'weather' || tab === 'map');
+
       document.getElementById('upload-mode').style.display = tab === 'upload' ? 'flex' : 'none';
       document.getElementById('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
       document.getElementById('weather-section').classList.toggle('active', tab === 'weather');
       document.getElementById('map-section').classList.toggle('active', tab === 'map');
+
+      const cropSelector = document.getElementById('crop-selector');
+      if (cropSelector) {
+        cropSelector.style.display = isToolTab ? 'none' : 'block';
+      }
+
+      const analysisIds = [
+        'analysis-panel',
+        'status-banner',
+        'label-container',
+        'recommendation-box',
+        'color-analysis'
+      ];
+      analysisIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.display = isToolTab ? 'none' : '';
+        }
+      });
+
+      const historySection = document.querySelector('.history-section');
+      if (historySection) {
+        historySection.style.display = isToolTab ? 'none' : 'block';
+      }
+
+      const physicalCard = document.getElementById('physical-check-card');
+      if (physicalCard) {
+        if (isToolTab) {
+          physicalCard.style.display = 'none';
+        } else {
+          refreshPhysicalCheckVisibility();
+        }
+      }
 
       if (tab === 'webcam') {
         startWebcam();
@@ -1240,8 +1296,29 @@
 
     function clearHistoryWithAnimation() {
       playSound('click');
-      scanHistory = [];
-      renderHistory();
+      const list = document.getElementById('history-list');
+      const items = Array.from(list.querySelectorAll('.history-item'));
+
+      if (!items.length || !scanHistory.length) {
+        scanHistory = [];
+        renderHistory();
+        return;
+      }
+
+      triggerSwipeTransition();
+      items.forEach((el, idx) => {
+        el.style.animationDelay = `${idx * 0.06}s`;
+        el.classList.add('clearing-page');
+      });
+
+      const totalWait = 450 + (items.length - 1) * 60;
+      setTimeout(() => {
+        scanHistory = [];
+        renderHistory();
+        list.classList.remove('sliding-in');
+        void list.offsetWidth;
+        list.classList.add('sliding-in');
+      }, totalWait);
     }
 
     async function startWebcam() {
