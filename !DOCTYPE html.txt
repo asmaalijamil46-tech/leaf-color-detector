@@ -960,7 +960,12 @@
       const cropVal = document.getElementById('cropSelect').value;
       const isPigmentCrop = Boolean(crops[cropVal]?.pigmentSafe);
       const card = document.getElementById('physical-check-card');
-      card.style.display = (!isToolTab && isPigmentCrop) ? 'block' : 'none';
+      if (!card) return;
+      if (isToolTab || !isPigmentCrop) {
+        card.style.setProperty('display', 'none', 'important');
+      } else {
+        card.style.setProperty('display', 'block', 'important');
+      }
     }
 
     function evaluatePhysicalCheck() {
@@ -1051,11 +1056,56 @@
       });
     }
 
+    function setAnalysisHidden(hidden) {
+      const ids = [
+        'crop-selector',
+        'workspace-layout',
+        'upload-mode',
+        'webcam-mode',
+        'analysis-panel',
+        'status-banner',
+        'label-container',
+        'recommendation-box',
+        'color-analysis',
+        'physical-check-card',
+        'inspect-preview-container',
+        'back-btn-container'
+      ];
+      ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          if (hidden) {
+            el.dataset.prevDisplay = el.style.display || '';
+            el.style.setProperty('display', 'none', 'important');
+          } else {
+            el.style.removeProperty('display');
+            if (el.dataset.prevDisplay !== undefined) {
+              el.style.display = el.dataset.prevDisplay;
+            }
+          }
+        }
+      });
+
+      const historySec = document.querySelector('.history-section');
+      if (historySec) {
+        if (hidden) {
+          historySec.dataset.prevDisplay = historySec.style.display || '';
+          historySec.style.setProperty('display', 'none', 'important');
+        } else {
+          historySec.style.removeProperty('display');
+          if (historySec.dataset.prevDisplay !== undefined) {
+            historySec.style.display = historySec.dataset.prevDisplay;
+          }
+        }
+      }
+    }
+
     function switchTab(tab) {
       playSound('click');
       triggerSwipeTransition();
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById('btn-' + tab).classList.add('active');
+      const activeBtn = document.getElementById('btn-' + tab);
+      if (activeBtn) activeBtn.classList.add('active');
 
       document.body.classList.remove('mode-weather', 'mode-map');
       if (tab === 'weather') document.body.classList.add('mode-weather');
@@ -1063,23 +1113,26 @@
 
       const isToolTab = (tab === 'weather' || tab === 'map');
 
-      document.getElementById('upload-mode').style.display = tab === 'upload' ? 'flex' : 'none';
-      document.getElementById('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
-      document.getElementById('weather-section').classList.toggle('active', tab === 'weather');
-      document.getElementById('map-section').classList.toggle('active', tab === 'map');
-
-      const historySection = document.querySelector('.history-section');
-      if (historySection) {
-        historySection.style.display = isToolTab ? 'none' : 'block';
+      // Show/hide weather and map sections explicitly
+      const weatherSec = document.getElementById('weather-section');
+      const mapSec = document.getElementById('map-section');
+      if (weatherSec) {
+        weatherSec.classList.toggle('active', tab === 'weather');
+        weatherSec.style.setProperty('display', tab === 'weather' ? 'block' : 'none', 'important');
+      }
+      if (mapSec) {
+        mapSec.classList.toggle('active', tab === 'map');
+        mapSec.style.setProperty('display', tab === 'map' ? 'block' : 'none', 'important');
       }
 
-      const physicalCard = document.getElementById('physical-check-card');
-      if (physicalCard) {
-        if (isToolTab) {
-          physicalCard.style.display = 'none';
-        } else {
-          refreshPhysicalCheckVisibility();
-        }
+      setAnalysisHidden(isToolTab);
+
+      if (!isToolTab) {
+        const uploadEl = document.getElementById('upload-mode');
+        const webcamEl = document.getElementById('webcam-mode');
+        if (uploadEl) uploadEl.style.setProperty('display', tab === 'upload' ? 'flex' : 'none', 'important');
+        if (webcamEl) webcamEl.style.setProperty('display', tab === 'webcam' ? 'flex' : 'none', 'important');
+        refreshPhysicalCheckVisibility();
       }
 
       if (tab === 'webcam') {
@@ -1088,8 +1141,9 @@
         stopWebcam();
       }
 
-      if (tab === 'map' && !map) {
+      if (tab === 'map') {
         initMap();
+        setTimeout(() => { if (map) map.invalidateSize(); }, 150);
       }
     }
 
