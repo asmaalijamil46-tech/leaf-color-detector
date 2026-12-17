@@ -1,319 +1,484 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Leaf Color &amp; Health Detector</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#10b981" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leaf Color & Health Detector - AgTech AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
   <style>
-    :root {
-      --bg-grad: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 50%, #fefce8 100%);
-      --hero-grad: linear-gradient(120deg, #059669 0%, #0d9488 55%, #0284c7 100%);
-      --card: rgba(255, 255, 255, 0.94);
-      --primary: #059669;
-      --primary-hover: #047857;
-      --accent: #ecfdf5;
-      --accent-2: #e0f2fe;
-      --text: #0f172a;
-      --muted: #475569;
-      --border: #cbd5e1;
-      --glow: 0 10px 25px -5px rgba(16, 185, 129, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { background-color: #121212; color: #e0e0e0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+    .container { background-color: #1e1e1e; border-radius: 16px; padding: 24px; max-width: 580px; width: 100%; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); transition: max-width 0.4s ease; }
+    
+    /* Inspection Mode Layout (Activated on History Click) */
+    .container.inspect-mode { max-width: 760px; }
+    .container.inspect-mode .tabs,
+    .container.inspect-mode #upload-mode,
+    .container.inspect-mode #webcam-mode { display: none !important; }
+    
+    .container.inspect-mode .workspace { display: flex; gap: 20px; align-items: stretch; margin-bottom: 20px; }
+    .container.inspect-mode .inspect-left { flex: 1; display: flex; flex-direction: column; }
+    .container.inspect-mode .inspect-right { flex: 1.2; display: flex; flex-direction: column; justify-content: center; }
+    .container.inspect-mode #inspect-preview-container { display: flex !important; width: 100%; height: 260px; background-color: #121212; border: 2px solid #333; border-radius: 12px; justify-content: center; align-items: center; overflow: hidden; position: relative; }
+    .container.inspect-mode #inspect-preview-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+    .container.inspect-mode #back-btn-container { display: block !important; margin-bottom: 16px; }
 
-    * {
-      box-sizing: border-box;
-    }
+    #inspect-preview-container, #back-btn-container { display: none; }
 
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg-grad);
-      min-height: 100vh;
-      color: var(--text);
-      line-height: 1.5;
-    }
+    h1 { font-size: 1.5rem; text-align: center; margin-bottom: 6px; color: #ffffff; }
+    p.subtitle { text-align: center; font-size: 0.85rem; color: #a0a0a0; margin-bottom: 20px; }
+    
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+    .tab-btn { flex: 1; padding: 12px; border: none; background-color: #2c2c2c; color: #a0a0a0; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.95rem; transition: all 0.2s; }
+    .tab-btn.active { background-color: #2e7d32; color: #ffffff; }
 
-    header {
-      background: var(--hero-grad);
-      color: #ffffff;
-      padding: 1.05rem 1.25rem;
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      box-shadow: 0 6px 20px rgba(5, 150, 105, 0.25);
-    }
+    .input-section { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; width: 100%; }
+    .custom-file-upload { display: inline-block; padding: 12px 24px; cursor: pointer; background-color: #2196f3; color: white; border-radius: 8px; font-weight: 600; margin-bottom: 16px; width: 100%; text-align: center; }
+    input[type="file"] { display: none; }
+    
+    #preview-container { width: 100%; height: 260px; background-color: #121212; border: 2px dashed #333; border-radius: 12px; display: flex; justify-content: center; align-items: center; overflow: hidden; position: relative; }
+    #preview-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+    #webcam-container { display: none; width: 100%; height: 260px; background-color: #121212; border-radius: 12px; overflow: hidden; justify-content: center; align-items: center; }
 
-    .header-inner {
-      max-width: 960px;
-      margin: 0 auto;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-    }
+    .back-btn { background: #2c2c2c; border: 1px solid #444; color: #fff; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; transition: background 0.2s; }
+    .back-btn:hover { background-color: #383838; }
 
-    .brand h1 {
-      margin: 0;
-      font-size: 1.25rem;
-      letter-spacing: -0.01em;
-    }
+    .status-banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; font-weight: 700; text-align: center; font-size: 0.95rem; background-color: rgba(255,255,255,0.05); color: #aaa; border: 1px solid #333; transition: all 0.3s ease; }
+    .status-green { background-color: rgba(46, 125, 50, 0.25); color: #81c784; border: 1px solid #2e7d32; }
+    .status-yellow { background-color: rgba(251, 192, 45, 0.25); color: #fff176; border: 1px solid #fbc02d; }
+    .status-brown { background-color: rgba(211, 47, 47, 0.25); color: #e57373; border: 1px solid #d32f2f; }
+    .status-error { background-color: rgba(211, 47, 47, 0.3); color: #ff8a80; border: 1px solid #d32f2f; font-size: 0.85rem; }
 
-    .brand p {
-      margin: 0.2rem 0 0;
-      font-size: 0.86rem;
-      color: #ecfdf5;
-    }
+    .label-container { margin-bottom: 20px; }
+    .bar-wrapper { margin-bottom: 12px; }
+    .bar-info { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; }
+    .progress-bg { background-color: #2c2c2c; border-radius: 6px; height: 10px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background-color: #4caf50; border-radius: 6px; transition: width 0.4s ease; }
 
-    .controls-bar {
-      display: flex;
-      gap: 0.55rem;
-      align-items: center;
-    }
+    .recommendation-box { background-color: #282828; border-left: 4px solid #2196f3; border-radius: 8px; padding: 14px; font-size: 0.88rem; line-height: 1.45; margin-bottom: 20px; }
+    .recommendation-box h3 { font-size: 0.95rem; color: #ffffff; margin-bottom: 6px; }
 
-    button, select, input {
-      font: inherit;
-    }
+    /* Scouting History Styling */
+    .history-section { background-color: #252525; border-radius: 10px; padding: 16px; border: 1px solid #333; }
+    .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .history-header h3 { font-size: 0.95rem; color: #ffffff; }
+    .clear-btn { background: none; border: 1px solid #555; color: #aaa; padding: 4px 8px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; }
+    .clear-btn:hover { background-color: #333; color: #fff; }
+    
+    .history-list { max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .history-item { display: flex; align-items: center; gap: 12px; background-color: #1a1a1a; padding: 8px 12px; border-radius: 8px; border-left: 4px solid #555; cursor: pointer; transition: background 0.2s, transform 0.2s; }
+    .history-item:hover { background-color: #2a2a2a; transform: translateX(4px); }
+    .history-item.green { border-left-color: #4caf50; }
+    .history-item.yellow { border-left-color: #fbc02d; }
+    .history-item.brown { border-left-color: #ef5350; }
+    .history-item.error { border-left-color: #ff8a80; }
+    .history-thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
+    .history-details { flex: 1; display: flex; flex-direction: column; font-size: 0.8rem; }
+    .history-title { font-weight: bold; color: #eee; }
+    .history-time { font-size: 0.7rem; color: #888; }
+    .history-hint { font-size: 0.68rem; color: #4fc3f7; margin-top: 2px; }
 
-    .btn {
-      background: linear-gradient(135deg, #10b981, #059669);
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 0.62rem 1rem;
-      cursor: pointer;
-      font-weight: 600;
-      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
-      transition: transform 0.12s ease, filter 0.15s ease;
-    }
-
-    .btn:hover {
-      filter: brightness(1.05);
-      transform: translateY(-1px);
-    }
-
-    .btn-vibrant {
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      padding: 0.62rem 1rem;
-      cursor: pointer;
-      font-weight: 600;
-      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
-      transition: transform 0.12s ease, filter 0.15s ease;
-    }
-
-    .btn-vibrant:hover {
-      filter: brightness(1.05);
-      transform: translateY(-1px);
-    }
-
-    .btn-light {
-      background: rgba(255, 255, 255, 0.18);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.4);
-      border-radius: 10px;
-      padding: 0.48rem 0.8rem;
-      cursor: pointer;
-      font-size: 0.9rem;
-      font-weight: 600;
-      backdrop-filter: blur(6px);
-    }
-
-    .btn-light:hover {
-      background: rgba(255, 255, 255, 0.3);
-    }
-
-    .btn-soft {
-      background: var(--accent);
-      color: #065f46;
-      border: 1px solid #a7f3d0;
-      border-radius: 9px;
-      padding: 0.5rem 0.8rem;
-      cursor: pointer;
-      font-weight: 600;
-    }
-
-    .btn-soft:hover {
-      background: #d1fae5;
-    }
-
-    main {
-      max-width: 960px;
-      margin: 1.35rem auto 2.75rem;
-      padding: 0 1rem;
-      display: grid;
-      gap: 1.2rem;
-    }
-
-    .card {
-      background: var(--card);
-      border: 1px solid rgba(255, 255, 255, 0.8);
-      border-radius: 18px;
-      padding: 1.25rem;
-      box-shadow: var(--glow);
-    }
-
-    .card-header-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.6rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.85rem;
-    }
-
-    .card h2 {
-      margin: 0;
-      font-size: 1.12rem;
-      color: #065f46;
-    }
-
-    .pill {
-      display: inline-block;
-      padding: 0.22rem 0.65rem;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 700;
-      background: linear-gradient(90deg, #d1fae5, #e0f2fe);
-      color: #0f766e;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(275px, 1fr));
-      gap: 1.1rem;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 0.38rem;
-      margin-bottom: 0.85rem;
-    }
-
-    .field label {
-      font-weight: 600;
-      font-size: 0.92rem;
-      color: #1e293b;
-    }
-
-    .field select,
-    .field input {
-      padding: 0.6rem 0.75rem;
-      border: 1.5px solid #cbd5e1;
-      border-radius: 10px;
-      background: #ffffff;
-      color: var(--text);
-    }
-
-    .field select:focus,
-    .field input:focus {
-      outline: none;
-      border-color: #10b981;
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
-    }
-
-    .banner-box {
-      background: linear-gradient(120deg, #ecfdf5, #f0f9ff);
-      border: 1px solid #a7f3d0;
-      border-left: 5px solid #10b981;
-      padding: 0.75rem 0.95rem;
-      border-radius: 12px;
-      font-size: 0.92rem;
-    }
-
-    .preview-box {
-      border: 2px dashed #6ee7b7;
-      border-radius: 14px;
-      padding: 0.95rem;
-      text-align: center;
-      background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
-      min-height: 185px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 0.55rem;
-    }
-
-    .preview-box img {
-      max-width: 100%;
-      max-height: 220px;
-      border-radius: 10px;
-      display: none;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-    }
-
-    .action-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.65rem;
-      margin-top: 0.85rem;
-    }
-
-    .status-card {
-      padding: 1rem;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-      border: 1px solid #fcd34d;
-    }
-
-    .physical-panel {
-      margin-top: 0.95rem;
-      padding: 1rem;
-      border-radius: 14px;
-      border: 1.5px solid #99f6e4;
-      background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
-      display: none;
-    }
-
-    .log-list {
-      list-style: none;
-      padding: 0;
-      margin: 0.5rem 0 0;
-      display: grid;
-      gap: 0.55rem;
-    }
-
-    .log-item {
-      padding: 0.7rem 0.9rem;
-      border: 1px solid #e2e8f0;
-      border-radius: 11px;
-      background: #ffffff;
-      font-size: 0.9rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 0.6rem;
-      flex-wrap: wrap;
-    }
-
-    .rtl {
-      direction: rtl;
-      text-align: right;
-    }
+    .meta-info { display: flex; justify-content: space-between; font-size: 0.75rem; color: #777; margin-top: 18px; padding-top: 10px; border-top: 1px solid #2c2c2c; }
   </style>
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <div class="brand">
-        <h1 id="appTitle">🌿 Leaf Color &amp; Health Detector</h1>
-        <p id="appSubtitle">Pigment-aware plant guide, bilingual speaker mode, forecast &amp; field log</p>
+
+  <div class="container" id="main-container">
+    <h1>🌿 Leaf Color & Health Detector</h1>
+    <p class="subtitle">AI-Powered Precision Crop Scouting System</p>
+
+    <!-- Back Button for Inspection Mode -->
+    <div id="back-btn-container">
+      <button class="back-btn" onclick="exitInspectMode()">← Back to Main</button>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="btn-upload" onclick="switchTab('upload')">📁 Upload Photos</button>
+      <button class="tab-btn" id="btn-webcam" onclick="switchTab('webcam')">📷 Live Camera</button>
+    </div>
+
+    <!-- Workspace Layout -->
+    <div class="workspace" id="workspace-layout">
+      <div class="inspect-left">
+        <!-- Upload Mode UI -->
+        <div id="upload-mode" class="input-section">
+          <label for="image-input" class="custom-file-upload">Choose Photos (Multiple Allowed)</label>
+          <input type="file" id="image-input" accept="image/*" multiple onchange="handleMultipleImages(event)">
+          <div id="preview-container">
+            <span id="placeholder-text" style="color: #666; font-size: 0.9rem;">No image selected</span>
+            <img id="preview-img" style="display: none;" alt="Leaf preview">
+          </div>
+        </div>
+
+        <!-- Webcam Mode UI -->
+        <div id="webcam-mode" class="input-section" style="display: none;">
+          <div id="webcam-container"></div>
+        </div>
+
+        <!-- Dedicated Inspect Mode Image Box -->
+        <div id="inspect-preview-container">
+          <img id="inspect-preview-img" alt="Inspected leaf">
+        </div>
       </div>
-      <div class="controls-bar">
-        <button type="button" class="btn-light" id="langBtn" onclick="toggleLanguage()">اردو / English</button>
-        <button type="button" class="btn-light" id="speakBtn" onclick="speakCurrentSummary()">🔊 Speaker</button>
+
+      <div class="inspect-right">
+        <!-- Diagnosis Status Banner -->
+        <div id="status-banner" class="status-banner">
+          Status: Ready for Inspection
+        </div>
+
+        <!-- Dynamic Class Bars -->
+        <div class="label-container" id="label-container">
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-0">Green</span><span id="percent-0">0%</span></div>
+            <div class="progress-bg"><div id="fill-0" class="progress-fill" style="width: 0%; background-color: #4caf50;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-1">Yellowing</span><span id="percent-1">0%</span></div>
+            <div class="progress-bg"><div id="fill-1" class="progress-fill" style="width: 0%; background-color: #fbc02d;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-2">Brown / Discolored</span><span id="percent-2">0%</span></div>
+            <div class="progress-bg"><div id="fill-2" class="progress-fill" style="width: 0%; background-color: #ef5350;"></div></div>
+          </div>
+        </div>
+
+        <!-- Action Plan Box -->
+        <div class="recommendation-box" id="recommendation-box">
+          <h3>📋 Field Action Plan</h3>
+          <p id="recommendation-text">Upload or scan a leaf image to generate localized crop diagnostic recommendations.</p>
+        </div>
       </div>
     </div>
-  </header>
 
-  <main id="mainContainer">
-    <!-- 1. Crop & Pigment Context -->
-    <section class="card">
-      <div class="card-header-row">
-        <h2 id="secCropTitle">1. Crop &amp; Pigment Context</h2>
-        <span class="pill" id="pigmentBadge">Pigment Bias
+    <!-- Scouting History Log -->
+    <div class="history-section">
+      <div class="history-header">
+        <h3>📜 Scouting History Log</h3>
+        <button class="clear-btn" onclick="clearHistory()">Clear Log</button>
+      </div>
+      <div class="history-list" id="history-list">
+        <div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>
+      </div>
+    </div>
+
+    <!-- Scouting Metadata -->
+    <div class="meta-info">
+      <span>Field Sector: A-1</span>
+      <span id="timestamp-stamp">Timestamp: --</span>
+    </div>
+  </div>
+
+  <script>
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/bGVK0nS8K/";
+
+    let model = null;
+    let webcam = null;
+    let isWebcamActive = false;
+
+    const recommendations = {
+      "Green": "🟢 <strong>Optimal Health:</strong> Crop exhibits healthy chlorophyll levels. Maintain standard irrigation and fertilization schedules.",
+      "Yellowing": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
+      "Brown_Discolored": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
+      "Yellow": "🟡 <strong>Nutrient Stress Warning:</strong> Potential Nitrogen deficiency or over-watering detected. Inspect root moisture levels and consider balanced N-P-K soil treatment.",
+      "Brown": "🔴 <strong>Fungal / Necrotic Risk:</strong> Severe tissue stress or infection detected. Inspect for blight or drought stress, isolate affected leaves, or consult crop protection spray guidelines.",
+      "Not_A_Leaf": "⚠️ <strong>Invalid Input:</strong> No plant leaf detected in this image. Please upload a clear photo or scan of an agricultural leaf for analysis."
+    };
+
+    async function ensureModelLoaded() {
+      if (!model) {
+        try {
+          const banner = document.getElementById('status-banner');
+          banner.className = 'status-banner';
+          banner.textContent = '⌛ Loading AI Model from Cloud...';
+          
+          model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+          
+          banner.className = 'status-banner status-green';
+          banner.textContent = '🟢 Model Loaded - Ready for Scan';
+        } catch (err) {
+          console.error("Model load error:", err);
+          const banner = document.getElementById('status-banner');
+          banner.className = 'status-banner status-error';
+          banner.textContent = '❌ Error: ' + err.message;
+        }
+      }
+    }
+
+    async function switchTab(mode) {
+      if (mode === 'upload') {
+        document.getElementById('upload-mode').style.display = 'flex';
+        document.getElementById('webcam-mode').style.display = 'none';
+        document.getElementById('btn-upload').classList.add('active');
+        document.getElementById('btn-webcam').classList.remove('active');
+        stopWebcam();
+      } else {
+        document.getElementById('upload-mode').style.display = 'none';
+        document.getElementById('webcam-mode').style.display = 'flex';
+        document.getElementById('btn-webcam').classList.add('active');
+        document.getElementById('btn-upload').classList.remove('active');
+        await startWebcam();
+      }
+    }
+
+    async function handleMultipleImages(event) {
+      const files = event.target.files;
+      if (!files || files.length === 0) return;
+
+      await ensureModelLoaded();
+      if (!model) return;
+
+      for (let i = 0; i < files.length; i++) {
+        await processAndLogFile(files[i]);
+      }
+      event.target.value = ""; // Reset input
+    }
+
+    function processAndLogFile(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const imgSrc = e.target.result;
+          const tempImg = new Image();
+          tempImg.src = imgSrc;
+
+          tempImg.onload = async function() {
+            // Display live in main preview
+            const imgElement = document.getElementById("preview-img");
+            const placeholder = document.getElementById("placeholder-text");
+            imgElement.src = imgSrc;
+            imgElement.style.display = "block";
+            placeholder.style.display = "none";
+
+            // Run prediction once
+            const preds = await model.predict(tempImg);
+            const res = parsePredictions(preds);
+            updateTimestamp();
+            addToHistory(imgSrc, res.topClass, res.probabilities);
+            resolve();
+          };
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function startWebcam() {
+      await ensureModelLoaded();
+      if (!isWebcamActive && model) {
+        try {
+          webcam = new tmImage.Webcam(260, 260, true);
+          await webcam.setup();
+          await webcam.play();
+          isWebcamActive = true;
+
+          const container = document.getElementById("webcam-container");
+          container.innerHTML = "";
+          container.appendChild(webcam.canvas);
+          container.style.display = "flex";
+
+          window.requestAnimationFrame(webcamLoop);
+        } catch (err) {
+          alert("Camera access denied or unavailable. Please use photo upload mode.");
+        }
+      }
+    }
+
+    function stopWebcam() {
+      if (webcam && isWebcamActive) {
+        webcam.stop();
+        isWebcamActive = false;
+        document.getElementById("webcam-container").style.display = "none";
+      }
+    }
+
+    async function webcamLoop() {
+      if (isWebcamActive) {
+        webcam.update();
+        const preds = await model.predict(webcam.canvas);
+        parsePredictions(preds);
+        window.requestAnimationFrame(webcamLoop);
+      }
+    }
+
+    function parsePredictions(predictions) {
+      let highestProb = 0;
+      let topClass = "";
+      const probabilities = {};
+
+      predictions.forEach((p) => {
+        const percentage = Math.round(p.probability * 100);
+        probabilities[p.className] = percentage;
+        if (p.probability > highestProb) {
+          highestProb = p.probability;
+          topClass = p.className;
+        }
+      });
+
+      // SENSITIVE GATEKEEPER: If Not_A_Leaf is detected at 30% or higher, block plant analysis immediately
+      if (topClass === "Not_A_Leaf" || (probabilities["Not_A_Leaf"] && probabilities["Not_A_Leaf"] >= 30)) {
+        updateInvalidUI();
+        return { topClass: "Not_A_Leaf", probabilities };
+      }
+
+      // Filter out Not_A_Leaf from the main health percentage bars
+      const plantProbabilities = {};
+      let plantHighestProb = 0;
+      let plantTopClass = "Green";
+
+      for (const [cls, pct] of Object.entries(probabilities)) {
+        if (cls !== "Not_A_Leaf") {
+          plantProbabilities[cls] = pct;
+          if (pct > plantHighestProb) {
+            plantHighestProb = pct;
+            plantTopClass = cls;
+          }
+        }
+      }
+
+      // Smart Override for Necrosis/Blight threshold
+      let statusClass = plantTopClass;
+      if (plantProbabilities["Brown_Discolored"] && plantProbabilities["Brown_Discolored"] >= 30) {
+        statusClass = "Brown_Discolored";
+      } else if (plantProbabilities["Brown"] && plantProbabilities["Brown"] >= 30) {
+        statusClass = "Brown";
+      }
+
+      updateUI(statusClass, plantProbabilities);
+      return { topClass: statusClass, probabilities: plantProbabilities };
+    }
+
+    function updateInvalidUI() {
+      const banner = document.getElementById('status-banner');
+      const recText = document.getElementById('recommendation-text');
+
+      banner.className = 'status-banner status-error';
+      banner.textContent = '⚠️ STATUS: INVALID INPUT (Not a Leaf)';
+
+      // Clear the health bars so they don't show confusing percentages
+      for (let i = 0; i < 3; i++) {
+        const classLabel = document.getElementById(`class-${i}`);
+        const percentLabel = document.getElementById(`percent-${i}`);
+        const fillBar = document.getElementById(`fill-${i}`);
+        if (classLabel && percentLabel && fillBar) {
+          classLabel.textContent = "---";
+          percentLabel.textContent = "0%";
+          fillBar.style.width = "0%";
+        }
+      }
+
+      recText.innerHTML = recommendations["Not_A_Leaf"];
+    }
+
+    function updateUI(topClass, probabilities) {
+      const colorMap = {
+        "Green": "#4caf50",
+        "Yellowing": "#fbc02d",
+        "Yellow": "#fbc02d",
+        "Brown_Discolored": "#ef5350",
+        "Brown": "#ef5350"
+      };
+
+      let index = 0;
+      for (const [className, percent] of Object.entries(probabilities)) {
+        const classLabel = document.getElementById(`class-${index}`);
+        const percentLabel = document.getElementById(`percent-${index}`);
+        const fillBar = document.getElementById(`fill-${index}`);
+
+        if (classLabel && percentLabel && fillBar) {
+          classLabel.textContent = className;
+          percentLabel.textContent = percent + "%";
+          fillBar.style.width = percent + "%";
+          if (colorMap[className]) {
+            fillBar.style.backgroundColor = colorMap[className];
+          }
+        }
+        index++;
+      }
+
+      updateDiagnosisUI(topClass);
+    }
+
+    function updateDiagnosisUI(className) {
+      const banner = document.getElementById('status-banner');
+      const recText = document.getElementById('recommendation-text');
+
+      if (className === 'Green') {
+        banner.className = 'status-banner status-green';
+        banner.textContent = '🟢 STATUS: HEALTHY CROP';
+      } else if (className.includes('Yellow')) {
+        banner.className = 'status-banner status-yellow';
+        banner.textContent = '🟡 STATUS: ATTENTION REQUIRED';
+      } else if (className.includes('Brown') || className.includes('Discolored')) {
+        banner.className = 'status-banner status-brown';
+        banner.textContent = '🔴 STATUS: HIGH RISK / STRESSED';
+      } else if (className === 'Not_A_Leaf') {
+        banner.className = 'status-banner status-error';
+        banner.textContent = '⚠️ STATUS: INVALID INPUT';
+      }
+
+      if (recommendations[className]) {
+        recText.innerHTML = recommendations[className];
+      }
+    }
+
+    function updateTimestamp() {
+      const now = new Date();
+      document.getElementById('timestamp-stamp').textContent = 'Timestamp: ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function addToHistory(imageSrc, topClass, probabilities) {
+      const emptyMsg = document.getElementById("empty-history-msg");
+      if (emptyMsg) emptyMsg.style.display = "none";
+
+      const historyList = document.getElementById("history-list");
+      const percent = probabilities[topClass] || 0;
+      const timeString = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      let themeClass = "brown";
+      if (topClass === 'Green') themeClass = "green";
+      else if (topClass.includes('Yellow')) themeClass = "yellow";
+      else if (topClass === 'Not_A_Leaf') themeClass = "error";
+
+      const item = document.createElement("div");
+      item.className = `history-item ${themeClass}`;
+      item.innerHTML = `
+        <img src="${imageSrc}" class="history-thumb" alt="Thumbnail">
+        <div class="history-details">
+          <span class="history-title">${topClass} (${percent}%)</span>
+          <span class="history-time">${timeString} • Sector A-1</span>
+          <span class="history-hint">🔍 Click to inspect side-by-side</span>
+        </div>
+      `;
+
+      // Click to enter dedicated Inspection Mode
+      item.addEventListener("click", () => {
+        stopWebcam();
+        const container = document.getElementById("main-container");
+        const inspectImg = document.getElementById("inspect-preview-img");
+
+        container.classList.add("inspect-mode");
+        inspectImg.src = imageSrc;
+
+        if (topClass === 'Not_A_Leaf') {
+          updateInvalidUI();
+        } else {
+          updateUI(topClass, probabilities);
+        }
+      });
+
+      historyList.prepend(item);
+    }
+
+    function exitInspectMode() {
+      const container = document.getElementById("main-container");
+      container.classList.remove("inspect-mode");
+    }
+
+    function clearHistory() {
+      const historyList = document.getElementById("history-list");
+      historyList.innerHTML = `<div id="empty-history-msg" style="color: #666; font-size: 0.8rem; text-align: center; padding: 10px;">No field scans recorded yet. Click any logged scan below to inspect it!</div>`;
+    }
+  </script>
+</body>
+</html>
