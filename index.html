@@ -2058,6 +2058,59 @@
     return { cls: best, p: totals[best] };
   }
 
+  // --- find objects standing out from the plain background: works at any distance ---
+  const fgCv = document.createElement('canvas');
+  fgCv.width = 160; fgCv.height = 120;
+  function findBlobs(video, vw, vh) {
+    const W = 160, H = 120;
+    const ctx = fgCv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, W, H);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    const bx = Math.round(W * 0.08), by = Math.round(H * 0.08), ring = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (x < bx || x >= W - bx || y < by || y >= H - by) { const i = (y * W + x) * 4; ring.push([d[i], d[i + 1], d[i + 2]]); }
+    }
+    const med = c => ring.map(q => q[c]).sort((a, b) => a - b)[Math.floor(ring.length / 2)];
+    const bg = [med(0), med(1), med(2)];
+    const bgLum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
+    const bgCh = [bg[0] - bgLum, bg[1] - bgLum, bg[2] - bgLum];
+    const mask = new Uint8Array(W * H);
+    for (let k = 0; k < W * H; k++) {
+      const i = k * 4, lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const chroma = Math.hypot(d[i] - lum - bgCh[0], d[i + 1] - lum - bgCh[1], d[i + 2] - lum - bgCh[2]);
+      // different colour, or much darker/lighter (a plain shadow on the wall is not enough)
+      mask[k] = (chroma > 22 || Math.abs(lum - bgLum) > 80) ? 1 : 0;
+    }
+    const seen = new Uint8Array(W * H), blobs = [], stack = [];
+    for (let s = 0; s < W * H; s++) {
+      if (!mask[s] || seen[s]) continue;
+      let area = 0, x1 = W, y1 = H, x2 = -1, y2 = -1;
+      stack.push(s); seen[s] = 1;
+      while (stack.length) {
+        const k = stack.pop(), x = k % W, y = (k - x) / W;
+        area++; if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y;
+        if (x > 0 && mask[k - 1] && !seen[k - 1]) { seen[k - 1] = 1; stack.push(k - 1); }
+        if (x < W - 1 && mask[k + 1] && !seen[k + 1]) { seen[k + 1] = 1; stack.push(k + 1); }
+        if (y > 0 && mask[k - W] && !seen[k - W]) { seen[k - W] = 1; stack.push(k - W); }
+        if (y < H - 1 && mask[k + W] && !seen[k + W]) { seen[k + W] = 1; stack.push(k + W); }
+      }
+      if (area >= 0.003 * W * H && area <= 0.85 * W * H) blobs.push({ area, x1, y1, x2, y2 });
+    }
+    blobs.sort((a, b) => b.area - a.area);
+    const sx = vw / W, sy = vh / H;
+    return blobs.slice(0, 3).map(b => ({ x: b.x1 * sx, y: b.y1 * sy, w: (b.x2 - b.x1 + 1) * sx, h: (b.y2 - b.y1 + 1) * sy }));
+  }
+  // a crop around a blob, with some context, kept within 3:1 and inside the picture
+  function fitCrop(b, pad, vw, vh) {
+    let w = b.w * (1 + 2 * pad), h = b.h * (1 + 2 * pad);
+    const minSide = 0.12 * Math.min(vw, vh);
+    w = Math.max(w, minSide); h = Math.max(h, minSide);
+    if (Math.max(w, h) / Math.min(w, h) > 3) { if (w < h) w = h / 3; else h = w / 3; }
+    w = Math.min(w, vw); h = Math.min(h, vh);
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    return { x: Math.min(Math.max(0, cx - w / 2), vw - w), y: Math.min(Math.max(0, cy - h / 2), vh - h), w, h };
+  }
+
   // the camera view is cut into overlapping pieces; every piece is checked on its own
   function cropsFor(vw, vh) {
     const m = Math.min(vw, vh), s = m * 0.5, out = [];
@@ -2241,9 +2294,9 @@
 
   async function finishScan(box, vw, vh, myToken) {
     if (myToken !== scan.token || !canScan()) return;
-    // crop = the boxed leaf (aspect kept within 2:1), padded a little, then re-classified
+    // crop = the boxed leaf (aspect kept within 3:1), padded a little, then re-classified
     let cw = box.w, ch = box.h;
-    if (Math.max(cw, ch) / Math.min(cw, ch) > 2) { if (cw < ch) cw = ch / 2; else ch = cw / 2; }
+    if (Math.max(cw, ch) / Math.min(cw, ch) > 3) { if (cw < ch) cw = ch / 3; else ch = cw / 3; }
     cw = Math.min(cw * 1.04, vw); ch = Math.min(ch * 1.04, vh);
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
     const x = Math.min(Math.max(0, cx - cw / 2), vw - cw), y = Math.min(Math.max(0, cy - ch / 2), vh - ch);
@@ -2322,7 +2375,11 @@
       if (!scan.curtainOpen) { setCurtainUi(); return; }
       const vw = video.videoWidth, vh = video.videoHeight, hits = [];
       const ctx = grid.getContext('2d');
-      for (const c of cropsFor(vw, vh)) {
+      // objects in front of the plain background get tight crops (any distance); if none stands out
+      // (e.g. a leaf filling the whole frame) the view is cut into pieces instead
+      const blobs = findBlobs(video, vw, vh);
+      const crops = blobs.length ? blobs.flatMap(b => [fitCrop(b, 0.04, vw, vh), fitCrop(b, 0.18, vw, vh)]) : cropsFor(vw, vh);
+      for (const c of crops) {
         ctx.drawImage(video, c.x, c.y, c.w, c.h, 0, 0, 224, 224);
         const r = await classifyCanvas(grid);
         if (!canScan() || video !== videoElement || token !== scan.token) return;
@@ -2336,7 +2393,7 @@
     }
   }
   (function loop() {
-    scanTick().finally(() => setTimeout(loop, scan.phase === 'locked' ? 1500 : 800));
+    scanTick().finally(() => setTimeout(loop, scan.phase === 'locked' ? 1000 : 450));
   })();
 
   // ---------- Clear log: same animation as a result + ripple sound ----------
