@@ -1421,18 +1421,32 @@
       startWebcam().finally(() => { isSwitchingCamera = false; });
     }
 
+    // Forgiving city lookup: "AbuDhabi", "abu  dhabi", "Lahore," and "Karachi, Pakistan" all work
+    async function geocodeCity(raw) {
+      const q = (raw || '').trim();
+      const spaced = q.replace(/([a-z])([A-Z])/g, '$1 $2');
+      const clean = s => s.replace(/[,.\-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const variants = [q, spaced, clean(q), clean(spaced), clean(q.split(',')[0]), clean(spaced.split(',')[0]), q.replace(/\s+/g, '')]
+        .filter((v, i, a) => v && a.indexOf(v) === i);
+      for (const v of variants) {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=1&language=en`);
+        const data = await res.json();
+        if (data.results && data.results.length) return data.results[0];
+      }
+      return null;
+    }
+
     async function fetchWeather(cityOverride = null) {
       const city = cityOverride || document.getElementById('weather-location').value.trim() || 'Lahore';
       const display = document.getElementById('weather-display');
       display.innerHTML = 'Loading forecast...';
       try {
-        const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
-        const geoData = await geoRes.json();
-        if (!geoData.results || !geoData.results.length) {
-          display.innerHTML = 'City not found. Try another name.';
+        const found = await geocodeCity(city);
+        if (!found) {
+          display.innerHTML = 'City not found. Check the spelling or try "City, Country".';
           return;
         }
-        const { latitude, longitude, name, country } = geoData.results[0];
+        const { latitude, longitude, name, country } = found;
         const wRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`);
         const wData = await wRes.json();
         const curr = wData.current_weather;
@@ -1511,10 +1525,13 @@
       const listEl = document.getElementById('shops-list');
       listEl.innerHTML = 'Searching nearby agricultural shops...';
       try {
-        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
-        const data = await res.json();
-        const lat = data.results?.[0]?.latitude ?? 31.5204;
-        const lon = data.results?.[0]?.longitude ?? 74.3587;
+        const found = await geocodeCity(city);
+        if (!found) {
+          listEl.innerHTML = 'City not found. Check the spelling or try "City, Country".';
+          return;
+        }
+        const lat = found.latitude;
+        const lon = found.longitude;
         initMap(lat, lon);
         markers.forEach(m => map.removeLayer(m));
         markers = [];
