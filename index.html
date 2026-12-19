@@ -401,6 +401,24 @@
       font-size: 0.85rem;
       color: #fff176;
     }
+    .suggestions { display: none; position: absolute; left: 0; right: 0; top: calc(100% - 10px); background: #232323; border: 1px solid #444; border-radius: 10px; z-index: 1200; max-height: 240px; overflow-y: auto; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+    .suggestion-item { padding: 10px 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; font-size: 0.88rem; border-bottom: 1px solid #2f2f2f; }
+    .suggestion-item:last-child { border-bottom: none; }
+    .suggestion-item:hover { background: #2e3a2f; }
+    .suggestion-item small { color: #888; white-space: nowrap; }
+    .track-btn { background: linear-gradient(135deg, #1976d2, #0d47a1); box-shadow: 0 4px 10px rgba(33,150,243,0.3); }
+    .track-btn:hover { background: linear-gradient(135deg, #2196f3, #1565c0); }
+    .track-status { font-size: 0.8rem; color: #90caf9; min-height: 1.1em; margin-bottom: 4px; }
+    .route-info { font-size: 0.85rem; color: #e0e0e0; margin-top: 8px; }
+    .route-info a, .shop-item a { color: #4fc3f7; }
+    .shop-dist { float: right; font-size: 0.75rem; color: #81c784; }
+    .shop-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .shop-item.tappable { cursor: pointer; transition: background 0.2s, transform 0.15s, border-color 0.2s; border: 1px solid transparent; }
+    .shop-item.tappable:hover { background: #222c24; transform: translateX(3px); }
+    .shop-item.active-shop { border-color: #4fc3f7; background: #1d2a33; }
+    .tap-hint { font-size: 0.75rem; color: #4fc3f7; align-self: center; }
+    .mini-btn { background: #2c3e50; border: 1px solid #3f5871; color: #e3f2fd !important; padding: 6px 12px; border-radius: 8px; font-size: 0.78rem; cursor: pointer; text-decoration: none; }
+    .mini-btn:hover { background: #355069; }
     #map { height: 300px; width: 100%; border-radius: 10px; margin-top: 10px; }
     .shop-item { background: #1a1a1a; padding: 8px; margin-bottom: 6px; border-radius: 6px; }
     .color-analysis { font-size: 0.8rem; color: #aaa; margin-top: 8px; }
@@ -588,11 +606,17 @@
     </div>
 
     <div id="map-section" class="tools-section">
-      <input type="text" id="map-location" class="location-input" placeholder="Enter city for nearby crop shops" data-i18n-placeholder="cityPlaceholder">
+      <div id="map-search-wrap" style="position:relative;">
+        <input type="text" id="map-location" class="location-input" autocomplete="off" placeholder="Type a country or city (e.g. Pakistan, Lahore)">
+        <div id="map-suggestions" class="suggestions"></div>
+      </div>
       <button class="action-btn" onclick="findShops()" data-i18n="findShops">Find Nearest Crop Shops</button>
       <button class="action-btn" onclick="useCurrentLocationShops()" data-i18n="useLocation">Use My Location</button>
+      <button class="action-btn track-btn" id="track-btn" onclick="toggleTracking()">📍 Track My Live Location</button>
+      <div id="track-status" class="track-status"></div>
       <div id="map"></div>
-      <div id="shops-list">Shops will appear here with approximate info. Prices vary – contact shops directly.</div>
+      <div id="route-info" class="route-info"></div>
+      <div id="shops-list">Type a country or city above, pick it from the suggestions, and crop shops nearby will appear here. Tap a shop to track the road to it.</div>
     </div>
 
     <div class="history-section">
@@ -1421,21 +1445,6 @@
       startWebcam().finally(() => { isSwitchingCamera = false; });
     }
 
-    // Forgiving city lookup: "AbuDhabi", "abu  dhabi", "Lahore," and "Karachi, Pakistan" all work
-    async function geocodeCity(raw) {
-      const q = (raw || '').trim();
-      const spaced = q.replace(/([a-z])([A-Z])/g, '$1 $2');
-      const clean = s => s.replace(/[,.\-_]+/g, ' ').replace(/\s+/g, ' ').trim();
-      const variants = [q, spaced, clean(q), clean(spaced), clean(q.split(',')[0]), clean(spaced.split(',')[0]), q.replace(/\s+/g, '')]
-        .filter((v, i, a) => v && a.indexOf(v) === i);
-      for (const v of variants) {
-        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=1&language=en`);
-        const data = await res.json();
-        if (data.results && data.results.length) return data.results[0];
-      }
-      return null;
-    }
-
     async function fetchWeather(cityOverride = null) {
       const city = cityOverride || document.getElementById('weather-location').value.trim() || 'Lahore';
       const display = document.getElementById('weather-display');
@@ -1443,7 +1452,7 @@
       try {
         const found = await geocodeCity(city);
         if (!found) {
-          display.innerHTML = 'City not found. Check the spelling or try "City, Country".';
+          display.innerHTML = 'City not found. If the name has two words, put a space between them (e.g. "Abu Dhabi"), or try "City, Country".';
           return;
         }
         const { latitude, longitude, name, country } = found;
@@ -1520,48 +1529,368 @@
       }
     }
 
-    async function findShops() {
-      const city = document.getElementById('map-location').value.trim() || 'Lahore';
-      const listEl = document.getElementById('shops-list');
-      listEl.innerHTML = 'Searching nearby agricultural shops...';
+    // ---------- Forgiving city lookup ----------
+    async function geocodeList(raw, count = 1) {
+      const q = (raw || '').trim();
+      const spaced = q.replace(/([a-z])([A-Z])/g, '$1 $2');
+      const clean = s => s.replace(/[,.\-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const variants = [q, spaced, clean(q), clean(spaced), clean(q.split(',')[0]), clean(spaced.split(',')[0]), q.replace(/\s+/g, '')]
+        .filter((v, i, a) => v && a.indexOf(v) === i);
+      for (const v of variants) {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=${count}&language=en`);
+        const data = await res.json();
+        if (data.results && data.results.length) return data.results;
+      }
+      return [];
+    }
+    async function geocodeCity(raw) {
+      return (await geocodeList(raw, 1))[0] || null;
+    }
+
+    // ---------- Shops map: search suggestions, real shops, directions, live tracking ----------
+    const NOT_FOUND_MSG = 'City not found. If the name has two words, put a space between them (e.g. "Abu Dhabi"), or try "City, Country".';
+    let selectedPlace = null;
+    let suggestions = [];
+    let suggestTimer = null;
+    let suggestSeq = 0;
+    let shopData = [];
+    let activeShop = null;
+    let routeLayer = null;
+    let lastRouteAt = 0;
+    let lastPos = null;
+    let userMarker = null;
+    let accuracyCircle = null;
+    let trackWatchId = null;
+    let firstFix = false;
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function km(a, b) {
+      const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+      return 12742 * Math.asin(Math.sqrt(h));
+    }
+    function placeLabel(p) {
+      return [p.name, p.admin1 && p.admin1 !== p.name ? p.admin1 : '', p.country].filter(Boolean).join(', ');
+    }
+    function gmapsUrl(s) {
+      return `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving` +
+        (lastPos ? `&origin=${lastPos.lat},${lastPos.lon}` : '');
+    }
+    function setShopsMessage(html) {
+      document.getElementById('shops-list').innerHTML = html;
+    }
+    function clearShopLayers() {
+      markers.forEach(m => map && map.removeLayer(m));
+      markers = [];
+      if (routeLayer && map) map.removeLayer(routeLayer);
+      routeLayer = null;
+      activeShop = null;
+      document.getElementById('route-info').innerHTML = '';
+    }
+
+    // --- Suggestions while typing ---
+    function hideSuggestions() {
+      const box = document.getElementById('map-suggestions');
+      if (box) box.style.display = 'none';
+    }
+    function onMapInput() {
+      selectedPlace = null;
+      clearTimeout(suggestTimer);
+      const q = document.getElementById('map-location').value.trim();
+      if (q.length < 2) { hideSuggestions(); return; }
+      suggestTimer = setTimeout(async () => {
+        const seq = ++suggestSeq;
+        try {
+          const list = await geocodeList(q, 6);
+          if (seq !== suggestSeq) return;
+          suggestions = list;
+          const box = document.getElementById('map-suggestions');
+          if (!list.length) { box.style.display = 'none'; return; }
+          box.innerHTML = list.map((p, i) =>
+            `<div class="suggestion-item" data-i="${i}"><span>📍 ${esc(placeLabel(p))}</span><small>${/^PCL/.test(p.feature_code || '') ? 'Country' : /^ADM1/.test(p.feature_code || '') ? 'Region' : 'City / town'}</small></div>`
+          ).join('');
+          box.style.display = 'block';
+        } catch (e) { hideSuggestions(); }
+      }, 300);
+    }
+    function pickSuggestion(i) {
+      const p = suggestions[i];
+      if (!p) return;
+      selectedPlace = p;
+      document.getElementById('map-location').value = placeLabel(p);
+      hideSuggestions();
+      playSound('click');
+      findShops();
+    }
+
+    // --- Real shops from OpenStreetMap ---
+    const SHOP_TYPES = {
+      agrarian: 'Agricultural supplies', garden_centre: 'Garden centre / nursery',
+      farm: 'Farm shop', seed: 'Seeds', fertilizer: 'Fertilizer'
+    };
+    async function fetchOsmShops(lat, lon) {
+      const q = `[out:json][timeout:20];nwr["shop"~"^(agrarian|garden_centre|farm|seed|fertilizer)$"](around:20000,${lat},${lon});out center 60;`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
       try {
-        const found = await geocodeCity(city);
-        if (!found) {
-          listEl.innerHTML = 'City not found. Check the spelling or try "City, Country".';
-          return;
-        }
-        const lat = found.latitude;
-        const lon = found.longitude;
-        initMap(lat, lon);
-        markers.forEach(m => map.removeLayer(m));
-        markers = [];
-
-        const sampleShops = [
-          { name: `${city} Agro Inputs & Seed Center`, dLat: 0.012, dLon: 0.014, note: 'Fertilizers, soil test kits & seeds' },
-          { name: `Green Valley Crop Care`, dLat: -0.011, dLon: 0.018, note: 'Organic & standard crop protection' },
-          { name: `Kisan Nursery & Supplies`, dLat: 0.015, dLon: -0.012, note: 'Seedlings, pots & gardening tools' }
-        ];
-
-        listEl.innerHTML = sampleShops.map(s => {
-          const m = L.marker([lat + s.dLat, lon + s.dLon]).addTo(map).bindPopup(`<b>${s.name}</b><br>${s.note}`);
-          markers.push(m);
-          return `<div class="shop-item"><strong>${s.name}</strong><br><span style="color:#aaa;font-size:0.8rem;">${s.note}</span></div>`;
-        }).join('') + `<div style="font-size:0.75rem;color:#888;margin-top:6px;">Approximate locations shown. Prices vary – contact shops directly.</div>`;
-      } catch (e) {
-        listEl.innerHTML = 'Unable to load map shops right now.';
+        const res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'data=' + encodeURIComponent(q),
+          signal: ctrl.signal
+        });
+        if (!res.ok) throw new Error('overpass ' + res.status);
+        const data = await res.json();
+        return (data.elements || []).map(e => ({
+          name: (e.tags && e.tags.name) || SHOP_TYPES[e.tags && e.tags.shop] || 'Agricultural shop',
+          kind: SHOP_TYPES[e.tags && e.tags.shop] || 'Crop / garden shop',
+          address: [e.tags && e.tags['addr:street'], e.tags && e.tags['addr:city']].filter(Boolean).join(', '),
+          lat: e.lat != null ? e.lat : e.center && e.center.lat,
+          lon: e.lon != null ? e.lon : e.center && e.center.lon
+        })).filter(s => s.lat != null && s.lon != null);
+      } finally {
+        clearTimeout(timer);
       }
     }
 
-    function useCurrentLocationShops() {
-      if (!navigator.geolocation) return findShops();
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          initMap(pos.coords.latitude, pos.coords.longitude);
-          document.getElementById('shops-list').innerHTML = 'Centered on your current location. Enter a city or search nearby supplies.';
-        },
-        () => findShops()
+    async function loadShopsAround(lat, lon, label) {
+      clearShopLayers();
+      setShopsMessage('Searching nearby agricultural shops...');
+      let shops = [];
+      let approximate = false;
+      try { shops = await fetchOsmShops(lat, lon); } catch (e) { shops = []; }
+      if (!shops.length) {
+        approximate = true;
+        shops = [
+          { name: `${label} Agro Inputs & Seed Center`, kind: 'Fertilizers, soil test kits & seeds', dLat: 0.012, dLon: 0.014 },
+          { name: 'Green Valley Crop Care', kind: 'Organic & standard crop protection', dLat: -0.011, dLon: 0.018 },
+          { name: 'Kisan Nursery & Supplies', kind: 'Seedlings, pots & gardening tools', dLat: 0.015, dLon: -0.012 }
+        ].map(s => ({ name: s.name, kind: s.kind, address: '', lat: lat + s.dLat, lon: lon + s.dLon }));
+      }
+      const origin = lastPos || { lat, lon };
+      shops.forEach(s => { s.dist = km(origin, s); });
+      shops.sort((a, b) => a.dist - b.dist);
+      shopData = shops.slice(0, 12);
+
+      shopData.forEach((s, i) => {
+        const m = L.marker([s.lat, s.lon]).addTo(map).bindPopup(
+          `<b>${esc(s.name)}</b><br>${esc(s.kind)}<br><a href="#" onclick="goToShop(${i}); return false;">🧭 Track the road here</a>`
+        );
+        markers.push(m);
+      });
+      if (shopData.length) {
+        const pts = shopData.map(s => [s.lat, s.lon]);
+        pts.push([lat, lon]);
+        map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+      }
+      setShopsMessage(
+        shopData.map((s, i) => `
+          <div class="shop-item tappable" id="shop-card-${i}" onclick="goToShop(${i})" title="Tap for directions and live tracking">
+            <strong>${esc(s.name)}</strong>
+            <span class="shop-dist">${s.dist.toFixed(1)} km ${lastPos ? 'from you' : 'from centre'}</span><br>
+            <span style="color:#aaa;font-size:0.8rem;">${esc(s.kind)}${s.address ? ' · ' + esc(s.address) : ''}</span>
+            <div class="shop-actions">
+              <span class="tap-hint">🧭 Tap to track the road here</span>
+              <a class="mini-btn" href="${gmapsUrl(s)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Google Maps ↗</a>
+            </div>
+          </div>`).join('') +
+        (approximate
+          ? `<div style="font-size:0.75rem;color:#fbc02d;margin-top:6px;">⚠️ Live shop data could not be loaded, so these are approximate example shops.</div>`
+          : `<div style="font-size:0.75rem;color:#888;margin-top:6px;">Shops from OpenStreetMap near ${esc(label)}. Coverage varies – contact shops directly.</div>`)
       );
     }
+
+    async function showPlace(place) {
+      initMap(place.latitude, place.longitude);
+      if (!map) { setShopsMessage('Map could not load. Check your internet connection.'); return; }
+      const label = placeLabel(place);
+      if (/^(PCL|ADM1)/.test(place.feature_code || '')) {
+        clearShopLayers();
+        map.setView([place.latitude, place.longitude], /^PCL/.test(place.feature_code) ? 5 : 8);
+        setShopsMessage(`Showing ${esc(label)}. Pick a city or town from the suggestions to see crop shops nearby.`);
+        return;
+      }
+      await loadShopsAround(place.latitude, place.longitude, place.name);
+    }
+
+    async function findShops() {
+      hideSuggestions();
+      const typed = document.getElementById('map-location').value.trim();
+      if (!typed) { setShopsMessage('Type a country or city first.'); return; }
+      try {
+        let place = selectedPlace;
+        if (!place) {
+          setShopsMessage('Searching...');
+          place = await geocodeCity(typed);
+        }
+        if (!place) { setShopsMessage(NOT_FOUND_MSG); return; }
+        await showPlace(place);
+      } catch (e) {
+        setShopsMessage('Unable to load map shops right now.');
+      }
+    }
+
+    // --- Directions ---
+    function lineLayer(coords, dashed) {
+      return L.polyline(coords, { color: '#4fc3f7', weight: 5, opacity: 0.9, dashArray: dashed ? '8 8' : null });
+    }
+    async function getOrigin() {
+      if (lastPos) return lastPos;
+      return new Promise(resolve => {
+        if (!navigator.geolocation) return resolve(null);
+        navigator.geolocation.getCurrentPosition(
+          p => { lastPos = { lat: p.coords.latitude, lon: p.coords.longitude }; updateUserMarker(p.coords.accuracy); resolve(lastPos); },
+          () => resolve(null),
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+    }
+    function goToShop(i) {
+      if (!shopData[i] || !map) return;
+      playSound('click');
+      activeShop = i;
+      document.querySelectorAll('.shop-item').forEach(el => el.classList.remove('active-shop'));
+      const card = document.getElementById('shop-card-' + i);
+      if (card) card.classList.add('active-shop');
+      document.getElementById('route-info').innerHTML = 'Finding your location...';
+      if (trackWatchId == null) startTracking(false);
+      if (lastPos) showDirections(i);
+      document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    async function showDirections(i, silent) {
+      const s = shopData[i];
+      if (!s || !map) return;
+      activeShop = i;
+      const info = document.getElementById('route-info');
+      if (!silent) info.innerHTML = 'Finding route...';
+      const o = await getOrigin();
+      const gm = `<a href="${gmapsUrl(s)}" target="_blank" rel="noopener">Open in Google Maps ↗</a>`;
+      if (!o) {
+        info.innerHTML = `Allow location access to draw the route from where you are. ${gm}`;
+        map.setView([s.lat, s.lon], 14);
+        return;
+      }
+      lastRouteAt = Date.now();
+      if (routeLayer) map.removeLayer(routeLayer);
+      try {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 10000);
+        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${o.lon},${o.lat};${s.lon},${s.lat}?overview=full&geometries=geojson`, { signal: ctrl.signal });
+        clearTimeout(t);
+        const data = await res.json();
+        const r = data.routes && data.routes[0];
+        if (!r) throw new Error('no route');
+        routeLayer = lineLayer(r.geometry.coordinates.map(c => [c[1], c[0]]), false).addTo(map);
+        if (!silent) map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
+        info.innerHTML = `🧭 <b>${(r.distance / 1000).toFixed(1)} km · ${Math.max(1, Math.round(r.duration / 60))} min</b> by car to ${esc(s.name)} · ${gm}`;
+      } catch (e) {
+        routeLayer = lineLayer([[o.lat, o.lon], [s.lat, s.lon]], true).addTo(map);
+        if (!silent) map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
+        info.innerHTML = `Route service unavailable. Straight-line distance: <b>${km(o, s).toFixed(1)} km</b> to ${esc(s.name)} · ${gm}`;
+      }
+    }
+
+    // --- Live location tracker ---
+    function updateUserMarker(accuracy) {
+      if (!map || !lastPos || typeof L === 'undefined') return;
+      const ll = [lastPos.lat, lastPos.lon];
+      if (!userMarker) {
+        userMarker = L.circleMarker(ll, { radius: 9, color: '#fff', weight: 3, fillColor: '#2196f3', fillOpacity: 1 }).addTo(map).bindTooltip('You are here');
+        accuracyCircle = L.circle(ll, { radius: accuracy || 30, color: '#2196f3', weight: 1, fillOpacity: 0.12 }).addTo(map);
+      } else {
+        userMarker.setLatLng(ll);
+        accuracyCircle.setLatLng(ll).setRadius(accuracy || 30);
+      }
+    }
+    function setTrackStatus(text) {
+      document.getElementById('track-status').textContent = text;
+    }
+    function startTracking(loadShops = true) {
+      if (!navigator.geolocation) { setTrackStatus('Location is not supported on this device.'); return; }
+      if (!map) initMap();
+      if (!map) { setTrackStatus('Map could not load. Check your internet connection.'); return; }
+      firstFix = true;
+      document.getElementById('track-btn').textContent = '⏹ Stop Tracking';
+      setTrackStatus('Locating you...');
+      trackWatchId = navigator.geolocation.watchPosition(
+        pos => {
+          lastPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          updateUserMarker(pos.coords.accuracy);
+          setTrackStatus(`📍 Tracking live · accuracy ±${Math.round(pos.coords.accuracy)} m`);
+          if (firstFix) {
+            firstFix = false;
+            if (loadShops) {
+              map.setView([lastPos.lat, lastPos.lon], 15);
+              loadShopsAround(lastPos.lat, lastPos.lon, 'your location');
+            } else if (activeShop != null) {
+              showDirections(activeShop);
+            }
+          } else if (activeShop != null) {
+            if (Date.now() - lastRouteAt > 15000) showDirections(activeShop, true);
+          } else {
+            map.panTo([lastPos.lat, lastPos.lon]);
+          }
+        },
+        err => {
+          if (err.code === 1) {
+            setTrackStatus('Location permission was denied. Allow it in your browser settings and try again.');
+            stopTracking(true);
+          } else {
+            // brief GPS dropouts are normal: keep watching instead of giving up
+            setTrackStatus('📡 Searching for GPS signal... still trying');
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+      );
+      playSound('click');
+    }
+    function stopTracking(keepStatus) {
+      if (trackWatchId != null) navigator.geolocation.clearWatch(trackWatchId);
+      trackWatchId = null;
+      if (map) {
+        if (userMarker) map.removeLayer(userMarker);
+        if (accuracyCircle) map.removeLayer(accuracyCircle);
+      }
+      userMarker = accuracyCircle = null;
+      const btn = document.getElementById('track-btn');
+      if (btn) btn.textContent = '📍 Track My Live Location';
+      if (!keepStatus) setTrackStatus('');
+    }
+    function toggleTracking() {
+      if (trackWatchId == null) startTracking(true); else { stopTracking(); playSound('click'); }
+    }
+
+    function useCurrentLocationShops() {
+      if (!navigator.geolocation) { setShopsMessage('Location is not supported on this device.'); return; }
+      setShopsMessage('Getting your location...');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          lastPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          initMap(lastPos.lat, lastPos.lon);
+          if (!map) { setShopsMessage('Map could not load. Check your internet connection.'); return; }
+          updateUserMarker(pos.coords.accuracy);
+          loadShopsAround(lastPos.lat, lastPos.lon, 'your location');
+        },
+        () => setShopsMessage('Could not get your location. Allow location access, or type a city above.'),
+        { enableHighAccuracy: true, timeout: 15000 }
+      );
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const input = document.getElementById('map-location');
+      input.addEventListener('input', onMapInput);
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); findShops(); }
+        if (e.key === 'Escape') hideSuggestions();
+      });
+      document.getElementById('map-suggestions').addEventListener('mousedown', e => {
+        const item = e.target.closest('.suggestion-item');
+        if (item) { e.preventDefault(); pickSuggestion(+item.dataset.i); }
+      });
+      document.addEventListener('click', e => { if (!e.target.closest('#map-search-wrap')) hideSuggestions(); });
+    });
 
     window.addEventListener('DOMContentLoaded', () => {
       document.getElementById('lang-select').value = currentLang;
@@ -1636,6 +1965,7 @@
       $('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
     }
     lastSeen = null;
+    if (tab !== 'map' && typeof stopTracking === 'function') stopTracking();
     if (tab !== previous) { exitInspectMode(); resetAnalysis(); }
     refreshPhysicalCheckVisibility();
 
