@@ -408,6 +408,8 @@
     .suggestion-item small { color: #888; white-space: nowrap; }
     .track-btn { background: linear-gradient(135deg, #1976d2, #0d47a1); box-shadow: 0 4px 10px rgba(33,150,243,0.3); }
     .track-btn:hover { background: linear-gradient(135deg, #2196f3, #1565c0); }
+    @keyframes trackPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(33,150,243,0.7); } 50% { box-shadow: 0 0 0 12px rgba(33,150,243,0); } }
+    .track-btn.pulse { animation: trackPulse 0.9s ease 3; }
     .track-status { font-size: 0.8rem; color: #90caf9; min-height: 1.1em; margin-bottom: 4px; }
     .route-info { font-size: 0.85rem; color: #e0e0e0; margin-top: 8px; }
     .route-info a, .shop-item a { color: #4fc3f7; }
@@ -611,7 +613,6 @@
         <div id="map-suggestions" class="suggestions"></div>
       </div>
       <button class="action-btn" onclick="findShops()" data-i18n="findShops">Find Nearest Crop Shops</button>
-      <button class="action-btn" onclick="useCurrentLocationShops()" data-i18n="useLocation">Use My Location</button>
       <button class="action-btn track-btn" id="track-btn" onclick="toggleTracking()">📍 Track My Live Location</button>
       <div id="track-status" class="track-status"></div>
       <div id="map"></div>
@@ -1559,6 +1560,10 @@
     let activeShop = null;
     let routeLayer = null;
     let lastRouteAt = 0;
+    let routeOrigin = null;
+    let routeTimer = null;
+    let routeWeak = false;
+    let lastAcc = 0;
     let lastPos = null;
     let userMarker = null;
     let accuracyCircle = null;
@@ -1575,10 +1580,6 @@
     }
     function placeLabel(p) {
       return [p.name, p.admin1 && p.admin1 !== p.name ? p.admin1 : '', p.country].filter(Boolean).join(', ');
-    }
-    function gmapsUrl(s) {
-      return `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}&travelmode=driving` +
-        (lastPos ? `&origin=${lastPos.lat},${lastPos.lon}` : '');
     }
     function setShopsMessage(html) {
       document.getElementById('shops-list').innerHTML = html;
@@ -1700,7 +1701,6 @@
             <span style="color:#aaa;font-size:0.8rem;">${esc(s.kind)}${s.address ? ' · ' + esc(s.address) : ''}</span>
             <div class="shop-actions">
               <span class="tap-hint">🧭 Tap to track the road here</span>
-              <a class="mini-btn" href="${gmapsUrl(s)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Google Maps ↗</a>
             </div>
           </div>`).join('') +
         (approximate
@@ -1743,16 +1743,11 @@
     function lineLayer(coords, dashed) {
       return L.polyline(coords, { color: '#4fc3f7', weight: 5, opacity: 0.9, dashArray: dashed ? '8 8' : null });
     }
-    async function getOrigin() {
-      if (lastPos) return lastPos;
-      return new Promise(resolve => {
-        if (!navigator.geolocation) return resolve(null);
-        navigator.geolocation.getCurrentPosition(
-          p => { lastPos = { lat: p.coords.latitude, lon: p.coords.longitude }; updateUserMarker(p.coords.accuracy); resolve(lastPos); },
-          () => resolve(null),
-          { enableHighAccuracy: true, timeout: 10000 }
-        );
-      });
+    const TURN_ON_MSG = '📍 Turn on your live location for tracking';
+    function needTrackingMessage() {
+      document.getElementById('route-info').textContent = TURN_ON_MSG;
+      const btn = document.getElementById('track-btn');
+      btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
     }
     function goToShop(i) {
       if (!shopData[i] || !map) return;
@@ -1761,9 +1756,12 @@
       document.querySelectorAll('.shop-item').forEach(el => el.classList.remove('active-shop'));
       const card = document.getElementById('shop-card-' + i);
       if (card) card.classList.add('active-shop');
-      document.getElementById('route-info').innerHTML = 'Finding your location...';
-      if (trackWatchId == null) startTracking(false);
-      if (lastPos) showDirections(i);
+      if (trackWatchId == null || !lastPos) {
+        if (trackWatchId == null) { needTrackingMessage(); return; }
+        document.getElementById('route-info').textContent = 'Finding your location...';
+        return; // the route is drawn as soon as the first GPS fix arrives
+      }
+      showDirections(i);
       document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     async function showDirections(i, silent) {
@@ -1771,16 +1769,13 @@
       if (!s || !map) return;
       activeShop = i;
       const info = document.getElementById('route-info');
+      const o = lastPos;
+      if (trackWatchId == null || !o) { needTrackingMessage(); return; }
       if (!silent) info.innerHTML = 'Finding route...';
-      const o = await getOrigin();
-      const gm = `<a href="${gmapsUrl(s)}" target="_blank" rel="noopener">Open in Google Maps ↗</a>`;
-      if (!o) {
-        info.innerHTML = `Allow location access to draw the route from where you are. ${gm}`;
-        map.setView([s.lat, s.lon], 14);
-        return;
-      }
       lastRouteAt = Date.now();
-      if (routeLayer) map.removeLayer(routeLayer);
+      routeOrigin = { lat: o.lat, lon: o.lon };
+      routeWeak = lastAcc > 150;
+      const weak = lastAcc > 150 ? `<br><small style="color:#fbc02d">⚠️ GPS accuracy is only ±${Math.round(lastAcc)} m, so the start of the road may be off. A phone outdoors is far more accurate than a laptop.</small>` : '';
       try {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), 10000);
@@ -1789,13 +1784,15 @@
         const data = await res.json();
         const r = data.routes && data.routes[0];
         if (!r) throw new Error('no route');
+        if (routeLayer) map.removeLayer(routeLayer);
         routeLayer = lineLayer(r.geometry.coordinates.map(c => [c[1], c[0]]), false).addTo(map);
         if (!silent) map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
-        info.innerHTML = `🧭 <b>${(r.distance / 1000).toFixed(1)} km · ${Math.max(1, Math.round(r.duration / 60))} min</b> by car to ${esc(s.name)} · ${gm}`;
+        info.innerHTML = `🧭 <b>${(r.distance / 1000).toFixed(1)} km · ${Math.max(1, Math.round(r.duration / 60))} min</b> by car to ${esc(s.name)}${weak}`;
       } catch (e) {
+        if (routeLayer) map.removeLayer(routeLayer);
         routeLayer = lineLayer([[o.lat, o.lon], [s.lat, s.lon]], true).addTo(map);
         if (!silent) map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
-        info.innerHTML = `Route service unavailable. Straight-line distance: <b>${km(o, s).toFixed(1)} km</b> to ${esc(s.name)} · ${gm}`;
+        info.innerHTML = `Route service unavailable. Straight-line distance: <b>${km(o, s).toFixed(1)} km</b> to ${esc(s.name)}`;
       }
     }
 
@@ -1825,17 +1822,27 @@
         pos => {
           lastPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
           updateUserMarker(pos.coords.accuracy);
-          setTrackStatus(`📍 Tracking live · accuracy ±${Math.round(pos.coords.accuracy)} m`);
+          lastAcc = pos.coords.accuracy;
+          setTrackStatus(lastAcc > 150
+            ? `⚠️ Weak GPS (±${Math.round(lastAcc)} m): your dot may be in the wrong place. Use a phone outdoors for best results.`
+            : `📍 Tracking live · accuracy ±${Math.round(lastAcc)} m`);
           if (firstFix) {
             firstFix = false;
-            if (loadShops) {
+            if (activeShop != null && shopData[activeShop]) {
+              showDirections(activeShop);
+            } else {
               map.setView([lastPos.lat, lastPos.lon], 15);
               loadShopsAround(lastPos.lat, lastPos.lon, 'your location');
-            } else if (activeShop != null) {
-              showDirections(activeShop);
             }
           } else if (activeShop != null) {
-            if (Date.now() - lastRouteAt > 15000) showDirections(activeShop, true);
+            const moved = !routeOrigin || km(routeOrigin, lastPos) > 0.03;
+            const improved = routeWeak && lastAcc <= 150;
+            if ((moved || improved) && !routeTimer) {      // redraw the road (at most every 5 s)
+              routeTimer = setTimeout(() => {
+                routeTimer = null;
+                if (trackWatchId != null && activeShop != null) showDirections(activeShop, true);
+              }, Math.max(0, 5000 - (Date.now() - lastRouteAt)));
+            }
           } else {
             map.panTo([lastPos.lat, lastPos.lon]);
           }
@@ -1855,34 +1862,22 @@
     }
     function stopTracking(keepStatus) {
       if (trackWatchId != null) navigator.geolocation.clearWatch(trackWatchId);
+      clearTimeout(routeTimer); routeTimer = null;
       trackWatchId = null;
       if (map) {
         if (userMarker) map.removeLayer(userMarker);
         if (accuracyCircle) map.removeLayer(accuracyCircle);
       }
       userMarker = accuracyCircle = null;
+      lastPos = null;
+      if (routeLayer && map) { map.removeLayer(routeLayer); routeLayer = null; }
+      const ri = document.getElementById('route-info'); if (ri) ri.textContent = '';
       const btn = document.getElementById('track-btn');
       if (btn) btn.textContent = '📍 Track My Live Location';
       if (!keepStatus) setTrackStatus('');
     }
     function toggleTracking() {
       if (trackWatchId == null) startTracking(true); else { stopTracking(); playSound('click'); }
-    }
-
-    function useCurrentLocationShops() {
-      if (!navigator.geolocation) { setShopsMessage('Location is not supported on this device.'); return; }
-      setShopsMessage('Getting your location...');
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          lastPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-          initMap(lastPos.lat, lastPos.lon);
-          if (!map) { setShopsMessage('Map could not load. Check your internet connection.'); return; }
-          updateUserMarker(pos.coords.accuracy);
-          loadShopsAround(lastPos.lat, lastPos.lon, 'your location');
-        },
-        () => setShopsMessage('Could not get your location. Allow location access, or type a city above.'),
-        { enableHighAccuracy: true, timeout: 15000 }
-      );
     }
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -1908,6 +1903,25 @@
   </script>
 <style>
   #label-container { display: none !important; }
+  .scan-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 12px; }
+  .scan-sweep { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, transparent, #4fc3f7, transparent); box-shadow: 0 0 16px 4px rgba(79,195,247,.55); animation: sweepY 2.6s ease-in-out infinite alternate; }
+  .scan-overlay.found .scan-sweep { display: none; }
+  @keyframes sweepY { from { top: 0; } to { top: calc(100% - 3px); } }
+  .scan-label { position: absolute; left: 10px; top: 8px; font-size: .75rem; color: #b3e5fc; background: rgba(0,0,0,.6); padding: 3px 10px; border-radius: 999px; }
+  .scan-box { --c: #4fc3f7; position: absolute; display: none; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; transition: left .35s, top .35s, width .35s, height .35s; }
+  .scan-box.on { display: block; }
+  .scan-box i { position: absolute; width: 18px; height: 18px; border: 0 solid var(--c); filter: drop-shadow(0 0 4px var(--c)); }
+  .scan-box .c1 { left: -2px; top: -2px; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 6px; }
+  .scan-box .c2 { right: -2px; top: -2px; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 6px; }
+  .scan-box .c3 { left: -2px; bottom: -2px; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 6px; }
+  .scan-box .c4 { right: -2px; bottom: -2px; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 6px; }
+  .scan-laser { display: none; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--c), transparent); box-shadow: 0 0 14px 4px var(--c); animation: laserY 1s ease-in-out infinite alternate; }
+  @keyframes laserY { from { top: 0; } to { top: calc(100% - 3px); } }
+  .scan-box.lasering .scan-laser { display: block; }
+  .scan-box.lasering { background: repeating-linear-gradient(0deg, rgba(79,195,247,.12) 0 2px, transparent 2px 7px); }
+  .scan-box.done { border-color: var(--c); box-shadow: 0 0 14px var(--c), inset 0 0 14px rgba(0,0,0,.2); }
+  .scan-chip { position: absolute; left: -2px; top: -26px; background: var(--c); color: #0b1a0d; font-weight: 700; font-size: .72rem; padding: 3px 9px; border-radius: 6px; white-space: nowrap; }
+  .scan-box.on .scan-chip { display: block; }
   body.mode-weather #inspect-preview-container, body.mode-map #inspect-preview-container,
   body.mode-weather #back-btn-container, body.mode-map #back-btn-container { display: none !important; }
   body.mode-weather .meta-info,
@@ -1939,6 +1953,7 @@
     $('color-analysis').textContent = '';
     $('check-verdict').textContent = '';
     lastClass = null;
+    resetScanner();
     refreshPhysicalCheckVisibility();
     $('timestamp-stamp').textContent = 'Timestamp: --';
     const img = $('preview-img');
@@ -1972,6 +1987,7 @@
       $('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
     }
     lastSeen = null;
+    resetScanner();
     if (tab !== 'map' && typeof stopTracking === 'function') stopTracking();
     if (tab !== previous) { exitInspectMode(); resetAnalysis(); }
     refreshPhysicalCheckVisibility();
@@ -1988,10 +2004,13 @@
     if (activeTab() === 'upload') originalPopup(...args);
   };
 
-  // ---------- Live camera analysis ----------
-  let busy = false, lastSeen = null;
-  const frame = document.createElement('canvas');
-  frame.width = frame.height = 224;
+  // ---------- Live camera: room scanner ----------
+  let lastSeen = null;
+  const LEAF_CONF = 0.85;   // a piece of the view only counts as "leaf" if the model is this sure
+  const FINAL_CONF = 0.75;  // tight re-check of the boxed leaf after the laser scan
+  const scan = { phase: 'search', cls: null, streak: 0, miss: 0, alt: 0, busy: false, token: 0 };
+  const grid = document.createElement('canvas');
+  grid.width = grid.height = 224;
 
   function canScan() {
     return activeTab() === 'webcam' && isWebcamActive && videoElement &&
@@ -1999,45 +2018,185 @@
       !$('main-container').classList.contains('inspect-mode') && !document.hidden;
   }
 
-  setInterval(async () => {
-    if (busy || !canScan()) return;
-    busy = true;
-    const video = videoElement;
-    try {
-      const side = Math.min(video.videoWidth, video.videoHeight);
-      frame.getContext('2d').drawImage(video,
-        (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 224, 224);
-      let preds;
-      try {
-        preds = (model && !demoMode) ? await model.predict(frame) : analyzeColorHeuristic(frame);
-      } catch (e) {
-        preds = analyzeColorHeuristic(frame);
-      }
-      if (!canScan() || video !== videoElement) return;
+  function ensureOverlay() {
+    const holder = $('webcam-container');
+    let o = $('scan-overlay');
+    if (o && o.parentNode === holder) return o;
+    o = document.createElement('div');
+    o.id = 'scan-overlay';
+    o.className = 'scan-overlay';
+    o.innerHTML = '<div class="scan-sweep"></div><div class="scan-label" id="scan-label">🔍 Scanning the room...</div>' +
+      '<div class="scan-box" id="scan-box"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>' +
+      '<div class="scan-laser"></div><div class="scan-chip" id="scan-chip"></div></div>';
+    holder.appendChild(o);
+    return o;
+  }
 
-      const totals = {};
-      ORIGINAL_CLASSES.forEach(c => totals[c] = 0);
-      preds.forEach(p => totals[mapToOriginalClass(p.className).className] += p.probability || 0);
-      const rows = ORIGINAL_CLASSES
-        .map(c => ({ className: c, probability: totals[c] }))
-        .sort((a, b) => b.probability - a.probability);
-      const top = mapToOriginalClass(rows[0].className);
-      const pct = Math.round(rows[0].probability * 100);
+  async function classifyCanvas(cv) {
+    let preds;
+    try { preds = await model.predict(cv); } catch (e) { return { cls: 'Not A Leaf', p: 1 }; }
+    const totals = {};
+    ORIGINAL_CLASSES.forEach(c => totals[c] = 0);
+    preds.forEach(p => totals[mapToOriginalClass(p.className).className] += p.probability || 0);
+    const best = ORIGINAL_CLASSES.reduce((a, c) => totals[c] > totals[a] ? c : a, ORIGINAL_CLASSES[0]);
+    return { cls: best, p: totals[best] };
+  }
 
-      const stable = top.className === lastSeen;
-      lastSeen = top.className;
-      if (!stable) return;
-      showRows(rows);
-      $('status-banner').className = 'status-banner ' + top.statusClass;
-      $('status-banner').textContent = `🔴 LIVE: ${top.className}`;
-      $('recommendation-text').textContent = top.advice;
-      $('color-analysis').textContent = `Leaf color: ${top.className}`;
-      lastClass = top.className;
-      refreshPhysicalCheckVisibility();
-    } finally {
-      busy = false;
+  // the camera view is cut into overlapping pieces; every piece is checked on its own
+  function cropsFor(vw, vh) {
+    const m = Math.min(vw, vh), s = m * 0.5, out = [];
+    const big = m * 0.9;
+    out.push({ x: (vw - big) / 2, y: (vh - big) / 2, w: big, h: big });
+    const pos = total => {
+      const n = Math.max(2, Math.ceil((total - s) / (s * 0.75)) + 1);
+      return Array.from({ length: n }, (_, i) => i * (total - s) / (n - 1));
+    };
+    for (const y of pos(vh)) for (const x of pos(vw)) out.push({ x, y, w: s, h: s });
+    return out;
+  }
+
+  function placeBox(box, vw, vh) {
+    const holder = $('webcam-container');
+    const cw = holder.clientWidth, ch = holder.clientHeight;
+    const k = Math.max(cw / vw, ch / vh);
+    const ox = (cw - vw * k) / 2, oy = (ch - vh * k) / 2;
+    const x1 = Math.max(0, ox + box.x * k), y1 = Math.max(0, oy + box.y * k);
+    const x2 = Math.min(cw, ox + (box.x + box.w) * k), y2 = Math.min(ch, oy + (box.y + box.h) * k);
+    const el = $('scan-box');
+    el.style.left = x1 + 'px'; el.style.top = y1 + 'px';
+    el.style.width = Math.max(40, x2 - x1) + 'px'; el.style.height = Math.max(40, y2 - y1) + 'px';
+    el.classList.add('on');
+    $('scan-overlay').classList.add('found');
+  }
+  function hideBox() {
+    const el = $('scan-box');
+    if (!el) return;
+    el.classList.remove('on', 'lasering', 'done');
+    $('scan-overlay').classList.remove('found');
+  }
+
+  function setSearchUi(msg) {
+    const label = $('scan-label');
+    if (label) label.textContent = msg ? '⚠️ Model needed' : '🔍 Scanning the room...';
+    $('status-banner').className = 'status-banner status-info';
+    $('status-banner').textContent = msg || '🔍 Scanning the room for a leaf...';
+    $('recommendation-text').textContent = msg ? 'The room scanner needs the AI model, which is not loaded yet.' :
+      'Move the camera slowly around. When a leaf is found it is locked on and scanned.';
+    $('color-analysis').textContent = '';
+    lastClass = null;
+    refreshPhysicalCheckVisibility();
+  }
+
+  function releaseTarget() {
+    scan.phase = 'search'; scan.cls = null; scan.streak = 0; scan.miss = 0; scan.alt = 0;
+    hideBox();
+    setSearchUi();
+  }
+
+  function resetScanner() {
+    scan.token++;
+    scan.phase = 'search'; scan.cls = null; scan.streak = 0; scan.miss = 0; scan.alt = 0;
+    hideBox();
+  }
+
+  function startLaser(box, vw, vh) {
+    scan.phase = 'laser';
+    const myToken = scan.token;
+    const el = $('scan-box');
+    el.classList.remove('done');
+    el.classList.add('on', 'lasering');
+    el.style.setProperty('--c', '#4fc3f7');
+    $('scan-chip').textContent = 'Scanning leaf...';
+    $('scan-label').textContent = '🔬 Scanning leaf...';
+    $('status-banner').className = 'status-banner status-info';
+    $('status-banner').textContent = '🔬 Leaf found - scanning...';
+    playSound('lock');
+    setTimeout(() => playSound('scan'), 180);
+    setTimeout(() => finishScan(box, vw, vh, myToken), 2300);
+  }
+
+  async function finishScan(box, vw, vh, myToken) {
+    if (myToken !== scan.token || !canScan()) return;
+    // tight square crop around the boxed leaf, classified again before we show a verdict
+    const side = Math.min(Math.max(box.w, box.h) * 1.1, Math.min(vw, vh));
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    const x = Math.min(Math.max(0, cx - side / 2), vw - side), y = Math.min(Math.max(0, cy - side / 2), vh - side);
+    grid.getContext('2d').drawImage(videoElement, x, y, side, side, 0, 0, 224, 224);
+    const r = await classifyCanvas(grid);
+    if (myToken !== scan.token) return;
+    if (r.cls === 'Not A Leaf' || r.p < FINAL_CONF) { releaseTarget(); return; }
+
+    const top = mapToOriginalClass(r.cls);
+    scan.phase = 'locked'; scan.cls = r.cls; scan.miss = 0; scan.alt = 0;
+    const el = $('scan-box');
+    el.classList.remove('lasering');
+    el.classList.add('done');
+    el.style.setProperty('--c', CLASS_COLORS[top.className] || '#4caf50');
+    $('scan-chip').textContent = top.className;
+    $('scan-label').textContent = '🎯 Leaf locked';
+    $('status-banner').className = 'status-banner ' + top.statusClass;
+    $('status-banner').textContent = `🎯 ${top.className}`;
+    $('recommendation-text').textContent = top.advice;
+    $('color-analysis').textContent = `Leaf color: ${top.className}`;
+    $('timestamp-stamp').textContent = `Timestamp: ${new Date().toLocaleTimeString()}`;
+    lastClass = top.className;
+    refreshPhysicalCheckVisibility();
+    playSound(top.sound);
+  }
+
+  function onHits(hits, vw, vh) {
+    if (!hits.length) {
+      scan.streak = 0;
+      if (scan.phase === 'locked') { if (++scan.miss >= 3) releaseTarget(); }
+      else hideBox();
+      return;
     }
-  }, 700);
+    scan.miss = 0;
+    const sums = {};
+    hits.forEach(h => sums[h.cls] = (sums[h.cls] || 0) + h.p);
+    const win = Object.keys(sums).sort((a, b) => sums[b] - sums[a])[0];
+    const mine = hits.filter(h => h.cls === win);
+    const x1 = Math.min(...mine.map(h => h.x)), y1 = Math.min(...mine.map(h => h.y));
+    const x2 = Math.max(...mine.map(h => h.x + h.w)), y2 = Math.max(...mine.map(h => h.y + h.h));
+    const box = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    placeBox(box, vw, vh);
+
+    if (scan.phase === 'locked') {          // follow the leaf; re-scan only if it turns into another class
+      if (win !== scan.cls) { if (++scan.alt >= 2) { scan.alt = 0; startLaser(box, vw, vh); } }
+      else scan.alt = 0;
+      return;
+    }
+    scan.streak = scan.cls === win ? scan.streak + 1 : 1;   // must be seen twice in a row
+    scan.cls = win;
+    $('scan-label').textContent = '🎯 Target found - hold steady...';
+    if (scan.streak >= 2) startLaser(box, vw, vh);
+  }
+
+  async function scanTick() {
+    if (scan.busy || scan.phase === 'laser' || !canScan()) return;
+    scan.busy = true;
+    const video = videoElement, token = scan.token;
+    try {
+      ensureOverlay();
+      if (!model || demoMode) { setSearchUi('Room scanner needs the AI model. Check your internet and reload.'); return; }
+      const vw = video.videoWidth, vh = video.videoHeight, hits = [];
+      const ctx = grid.getContext('2d');
+      for (const c of cropsFor(vw, vh)) {
+        ctx.drawImage(video, c.x, c.y, c.w, c.h, 0, 0, 224, 224);
+        const r = await classifyCanvas(grid);
+        if (!canScan() || video !== videoElement || token !== scan.token) return;
+        if (r.cls !== 'Not A Leaf' && r.p >= LEAF_CONF) hits.push({ x: c.x, y: c.y, w: c.w, h: c.h, cls: r.cls, p: r.p });
+      }
+      if (scan.phase === 'search' && !hits.length) setSearchUi();
+      onHits(hits, vw, vh);
+    } catch (e) {
+    } finally {
+      scan.busy = false;
+    }
+  }
+  (function loop() {
+    scanTick().finally(() => setTimeout(loop, scan.phase === 'locked' ? 1500 : 800));
+  })();
 
   // ---------- Clear log: same animation as a result + ripple sound ----------
   let clearing = false;
@@ -2106,6 +2265,11 @@
       } else if (type === 'error') {
         note(330, 0, 0.35, 0.09, 220, 'triangle');
         note(247, 0.18, 0.5, 0.09, 165, 'triangle');
+      } else if (type === 'scan') {
+        note(260, 0, 1.8, 0.05, 1500, 'triangle');
+        note(130, 0, 1.8, 0.03, 750, 'sine');
+      } else if (type === 'lock') {
+        [988, 1319].forEach((f, i) => note(f, i * 0.09, 0.14, 0.08));
       } else if (type === 'ripple') {
         for (let echo = 0; echo < 3; echo++) {
           [500, 620, 760, 930].forEach((f, i) =>
