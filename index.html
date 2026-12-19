@@ -2006,8 +2006,10 @@
 
   // ---------- Live camera: room scanner ----------
   let lastSeen = null;
-  const LEAF_CONF = 0.85;   // a piece of the view only counts as "leaf" if the model is this sure
-  const FINAL_CONF = 0.75;  // tight re-check of the boxed leaf after the laser scan
+  const LEAF_CONF = 0.92;   // a piece of the view only counts as "leaf" if the model is this sure
+  const FINAL_CONF = 0.88;  // tight re-check of the boxed leaf after the laser scan
+  const MIN_AGREE = 2;      // a real leaf fills several overlapping pieces; one lone piece is treated as a false alarm
+  const touches = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const scan = { phase: 'search', cls: null, streak: 0, miss: 0, alt: 0, busy: false, token: 0 };
   const grid = document.createElement('canvas');
   grid.width = grid.height = 224;
@@ -2144,7 +2146,16 @@
     playSound(top.sound);
   }
 
-  function onHits(hits, vw, vh) {
+  function onHits(rawHits, vw, vh) {
+    // keep only classes confirmed by at least MIN_AGREE overlapping pieces of the view
+    const byCls = {};
+    rawHits.forEach(h => (byCls[h.cls] = byCls[h.cls] || []).push(h));
+    const hits = [];
+    Object.keys(byCls).forEach(c => {
+      const best = byCls[c].reduce((a, h) => h.p > a.p ? h : a);
+      const group = byCls[c].filter(h => touches(h, best));
+      if (group.length >= MIN_AGREE) hits.push(...group);
+    });
     if (!hits.length) {
       scan.streak = 0;
       if (scan.phase === 'locked') { if (++scan.miss >= 3) releaseTarget(); }
