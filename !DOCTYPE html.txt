@@ -284,6 +284,7 @@
     }
     .result-popup-category.green { background: rgba(46, 125, 50, 0.28); color: #81c784; border: 1px solid #2e7d32; }
     .result-popup-category.yellow { background: rgba(251, 192, 45, 0.25); color: #fff176; border: 1px solid #fbc02d; }
+    .result-popup-category.info { background: rgba(33, 150, 243, 0.25); color: #90caf9; border: 1px solid #2196f3; }
     .result-popup-category.brown { background: rgba(211, 47, 47, 0.28); color: #e57373; border: 1px solid #d32f2f; }
     .result-popup-body {
       font-size: 0.9rem;
@@ -317,6 +318,7 @@
     .history-item.green { border-left-color: #4caf50; }
     .history-item.yellow { border-left-color: #fbc02d; }
     .history-item.brown { border-left-color: #ef5350; }
+    .history-item.info { border-left-color: #90a4ae; }
     .history-item.error { border-left-color: #ff8a80; }
     .history-thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
     .history-details { flex: 1; display: flex; flex-direction: column; font-size: 0.8rem; }
@@ -525,16 +527,32 @@
 
         <div class="label-container" id="label-container">
           <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-0">Green</span><span id="percent-0">0%</span></div>
-            <div class="progress-bg"><div id="fill-0" class="progress-fill" style="width: 0%; background-color: #4caf50;"></div></div>
+            <div class="bar-info"><span id="class-0">-</span><span id="percent-0">0%</span></div>
+            <div class="progress-bg"><div id="fill-0" class="progress-fill" style="width: 0%;"></div></div>
           </div>
           <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-1">Yellow</span><span id="percent-1">0%</span></div>
-            <div class="progress-bg"><div id="fill-1" class="progress-fill" style="width: 0%; background-color: #fbc02d;"></div></div>
+            <div class="bar-info"><span id="class-1">-</span><span id="percent-1">0%</span></div>
+            <div class="progress-bg"><div id="fill-1" class="progress-fill" style="width: 0%;"></div></div>
           </div>
           <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-2">Brown - Discolored</span><span id="percent-2">0%</span></div>
-            <div class="progress-bg"><div id="fill-2" class="progress-fill" style="width: 0%; background-color: #ef5350;"></div></div>
+            <div class="bar-info"><span id="class-2">-</span><span id="percent-2">0%</span></div>
+            <div class="progress-bg"><div id="fill-2" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-3">-</span><span id="percent-3">0%</span></div>
+            <div class="progress-bg"><div id="fill-3" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-4">-</span><span id="percent-4">0%</span></div>
+            <div class="progress-bg"><div id="fill-4" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-5">-</span><span id="percent-5">0%</span></div>
+            <div class="progress-bg"><div id="fill-5" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-6">-</span><span id="percent-6">0%</span></div>
+            <div class="progress-bg"><div id="fill-6" class="progress-fill" style="width: 0%;"></div></div>
           </div>
         </div>
 
@@ -608,7 +626,8 @@
 
   <script>
     const MODEL_URL = "https://teachablemachine.withgoogle.com/models/mKDg-wHKq/";
-    const ORIGINAL_CLASSES = ["Green", "Yellow", "Brown - Discolored"];
+    const CLASS_COLORS = { 'Green': '#4caf50', 'Yellow': '#fbc02d', 'Brown - Discolored': '#ef5350', 'Not A Leaf': '#90a4ae', 'Purple / Red (natural)': '#ab47bc', 'Variegated (natural)': '#26c6da', 'Waxy Silver-Blue (natural)': '#78909c' };
+    const ORIGINAL_CLASSES = ["Green", "Yellow", "Brown - Discolored", "Not A Leaf", "Purple / Red (natural)", "Variegated (natural)", "Waxy Silver-Blue (natural)"];
 
     let model = null;
     let isWebcamActive = false;
@@ -934,9 +953,9 @@
       const badgeEl = document.getElementById('popup-category-badge');
       const msgEl = document.getElementById('popup-message');
 
-      titleEl.textContent = `Result: ${categoryName} (${pct}%)`;
+      titleEl.textContent = `Result: ${categoryName}`;
       badgeEl.textContent = categoryName;
-      badgeEl.className = `result-popup-category ${tag === 'yellow' ? 'yellow' : tag === 'brown' ? 'brown' : 'green'}`;
+      badgeEl.className = `result-popup-category ${tag === 'yellow' ? 'yellow' : tag === 'brown' ? 'brown' : tag === 'info' ? 'info' : 'green'}`;
       msgEl.textContent = advice;
       popup.classList.add('active');
     }
@@ -1206,32 +1225,27 @@
     }
 
     function mapToOriginalClass(rawName) {
-      const lower = (rawName || "").toLowerCase();
+      const lower = (rawName || "").toLowerCase().replace(/[_-]+/g, " ");
+      const make = (className, statusClass, historyTag, advice, sound) => ({ className, statusClass, historyTag, advice, sound });
+      if (lower.includes("not a leaf") || lower.includes("no leaf")) {
+        return make("Not A Leaf", "status-info", "info", "No leaf detected. Hold a single leaf close to the camera in good light and try again.", "warning");
+      }
       if (lower.includes("yellow")) {
-        return {
-          className: "Yellow",
-          statusClass: "status-yellow",
-          historyTag: "yellow",
-          advice: "Yellow leaf class detected. Check soil drainage, watering schedule, and nutrient levels.",
-          sound: "warning"
-        };
+        return make("Yellow", "status-yellow", "yellow", "Yellow leaf class detected. Check soil drainage, watering schedule, and nutrient levels.", "warning");
       }
       if (lower.includes("brown") || lower.includes("discolor") || lower.includes("spot") || lower.includes("rot")) {
-        return {
-          className: "Brown - Discolored",
-          statusClass: "status-brown",
-          historyTag: "brown",
-          advice: "Brown - Discolored leaf class detected. Inspect leaf margins/spots for stress, pests, or disease.",
-          sound: "warning"
-        };
+        return make("Brown - Discolored", "status-brown", "brown", "Brown - Discolored leaf class detected. Inspect leaf margins/spots for stress, pests, or disease.", "warning");
       }
-      return {
-        className: "Green",
-        statusClass: "status-green",
-        historyTag: "green",
-        advice: "Green leaf class detected. Maintain balanced irrigation and sunlight.",
-        sound: "success"
-      };
+      if (lower.includes("anthocyanin") || lower.includes("purple")) {
+        return make("Purple / Red (natural)", "status-green", "green", "Purple/red pigment detected. This is often natural (anthocyanin). Use the 3-Question Physical Check to confirm the leaf is firm and healthy.", "success");
+      }
+      if (lower.includes("variegated")) {
+        return make("Variegated (natural)", "status-green", "green", "Variegated pattern detected. Mixed colors are normal for this plant. Check firmness and spreading spots to confirm health.", "success");
+      }
+      if (lower.includes("waxy") || lower.includes("silver") || lower.includes("blue")) {
+        return make("Waxy Silver-Blue (natural)", "status-green", "green", "Waxy silver-blue coating detected. This protective bloom is natural for many plants and is not a disease sign.", "success");
+      }
+      return make("Green", "status-green", "green", "Green leaf class detected. Maintain balanced irrigation and sunlight.", "success");
     }
 
     async function analyzeImageElement(imgEl, dataUrl = "") {
@@ -1247,11 +1261,8 @@
       }
 
       // Bucket all predictions strictly into the 3 original classes: Green, Yellow, Brown - Discolored
-      const totals = {
-        "Green": 0,
-        "Yellow": 0,
-        "Brown - Discolored": 0
-      };
+      const totals = {};
+      ORIGINAL_CLASSES.forEach(c => totals[c] = 0);
       preds.forEach(p => {
         const mapped = mapToOriginalClass(p.className).className;
         totals[mapped] += (p.probability || 0);
@@ -1278,7 +1289,7 @@
       banner.textContent = 'Transitioning to result...';
 
       setTimeout(() => {
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < ORIGINAL_CLASSES.length; i++) {
           const row = originalRows[i];
           const pct = Math.round((row.probability || 0) * 100);
           const nameEl = document.getElementById(`class-${i}`);
@@ -1288,14 +1299,8 @@
           if (nameEl) nameEl.textContent = row.className;
           if (pctEl) pctEl.textContent = `${pct}%`;
           if (fillEl) {
-            fillEl.style.width = `${pct}%`;
-            if (row.className === "Yellow") {
-              fillEl.style.backgroundColor = '#fbc02d';
-            } else if (row.className === "Brown - Discolored") {
-              fillEl.style.backgroundColor = '#ef5350';
-            } else {
-              fillEl.style.backgroundColor = '#4caf50';
-            }
+            fillEl.style.width = i === 0 ? '100%' : '0%';
+            fillEl.style.backgroundColor = CLASS_COLORS[row.className] || '#4caf50';
           }
         }
 
@@ -1303,9 +1308,9 @@
         labelContainer.classList.add('swipe-in');
 
         banner.className = `status-banner ${topMapped.statusClass}`;
-        banner.textContent = `Status: ${topMapped.className} (${topPct}%)`;
+        banner.textContent = `Status: ${topMapped.className}`;
         recText.textContent = topMapped.advice;
-        colorAnalysis.textContent = `Primary class: ${topMapped.className} (${topPct}%)`;
+        colorAnalysis.textContent = `Leaf color: ${topMapped.className}`;
         refreshPhysicalCheckVisibility();
         playSound(topMapped.sound);
 
@@ -1313,7 +1318,7 @@
         document.getElementById('timestamp-stamp').textContent = `Timestamp: ${now.toLocaleTimeString()}`;
 
         addHistoryEntry({
-          title: `${topMapped.className} (${topPct}%)`,
+          title: `${topMapped.className}`,
           time: now.toLocaleString(),
           tag: topMapped.historyTag,
           thumb: dataUrl || imgEl.src
@@ -1563,6 +1568,7 @@
     });
   </script>
 <style>
+  [id^="percent-"] { display: none; }
   body.mode-weather .meta-info,
   body.mode-map .meta-info,
   body.mode-weather #result-popup,
@@ -1572,15 +1578,14 @@
 (() => {
   const $ = id => document.getElementById(id);
   const activeTab = () => document.querySelector('.tab-btn.active')?.id.replace('btn-', '');
-  const colors = { 'Green': '#4caf50', 'Yellow': '#fbc02d', 'Brown - Discolored': '#ef5350' };
 
   function showRows(rows) {
     rows.forEach((row, i) => {
       const pct = Math.round(row.probability * 100);
       $('class-' + i).textContent = row.className;
       $('percent-' + i).textContent = pct + '%';
-      $('fill-' + i).style.width = pct + '%';
-      $('fill-' + i).style.backgroundColor = colors[row.className];
+      $('fill-' + i).style.width = (i === 0 && row.probability > 0 ? 100 : 0) + '%';
+      $('fill-' + i).style.backgroundColor = CLASS_COLORS[row.className];
     });
   }
 
@@ -1622,6 +1627,7 @@
       $('upload-mode').style.display = tab === 'upload' ? 'flex' : 'none';
       $('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
     }
+    lastSeen = null;
     if (tab === 'webcam' || previous === 'webcam') resetAnalysis();
     refreshPhysicalCheckVisibility();
 
@@ -1638,7 +1644,7 @@
   };
 
   // ---------- Live camera analysis ----------
-  let busy = false;
+  let busy = false, lastSeen = null;
   const frame = document.createElement('canvas');
   frame.width = frame.height = 224;
 
@@ -1664,7 +1670,8 @@
       }
       if (!canScan() || video !== videoElement) return;
 
-      const totals = { 'Green': 0, 'Yellow': 0, 'Brown - Discolored': 0 };
+      const totals = {};
+      ORIGINAL_CLASSES.forEach(c => totals[c] = 0);
       preds.forEach(p => totals[mapToOriginalClass(p.className).className] += p.probability || 0);
       const rows = ORIGINAL_CLASSES
         .map(c => ({ className: c, probability: totals[c] }))
@@ -1672,11 +1679,14 @@
       const top = mapToOriginalClass(rows[0].className);
       const pct = Math.round(rows[0].probability * 100);
 
+      const stable = top.className === lastSeen;
+      lastSeen = top.className;
+      if (!stable) return;
       showRows(rows);
       $('status-banner').className = 'status-banner ' + top.statusClass;
-      $('status-banner').textContent = `🔴 LIVE: ${top.className} (${pct}%)`;
+      $('status-banner').textContent = `🔴 LIVE: ${top.className}`;
       $('recommendation-text').textContent = top.advice;
-      $('color-analysis').textContent = `Primary class: ${top.className} (${pct}%)`;
+      $('color-analysis').textContent = `Leaf color: ${top.className}`;
     } finally {
       busy = false;
     }
@@ -1684,37 +1694,36 @@
 
   // ---------- Clear log: same animation as a result + ripple sound ----------
   let clearing = false;
-  clearHistoryWithAnimation = function () {
+  clearHistoryWithAnimation = async function () {
     if (clearing) return;
     clearing = true;
     playSound('ripple');
     triggerSwipeTransition();
-
-    const list = $('history-list');
-    const labels = $('label-container');
-    labels.classList.remove('swipe-in');
-    labels.classList.add('swipe-out');
-
-    const items = Array.from(list.querySelectorAll('.history-item'));
-    const step = Math.min(60, 400 / items.length);
-    items.forEach((el, i) => {
-      el.style.animationDelay = (i * step) + 'ms';
-      el.classList.add('clearing-page');
-    });
-
-    setTimeout(() => {
+    const panels = [$('analysis-panel'), document.querySelector('.history-section')];
+    const slide = (frames, options) =>
+      Promise.all(panels.map(el => el.animate(frames, options)).map(a => a.finished.then(() => a)));
+    let out = [];
+    try {
+      out = await slide([
+        { transform: 'translateX(0)', opacity: 1 },
+        { transform: 'translateX(-110%)', opacity: 0 }
+      ], { duration: 650, easing: 'cubic-bezier(.55,0,.35,1)', fill: 'forwards' });
       scanHistory = [];
       renderHistory();
       resetAnalysis();
-      labels.classList.remove('swipe-out');
-      labels.classList.add('swipe-in');
-      list.classList.remove('sliding-in');
-      void list.offsetWidth;
-      list.classList.add('sliding-in');
-      originalPopup('Cleared', 0, 'Your scouting history has been cleared. Ready for a new scan.', 'green');
-      $('popup-title').textContent = '✨ Log Cleared';
+      const back = slide([
+        { transform: 'translateX(110%)', opacity: 0 },
+        { transform: 'translateX(0)', opacity: 1 }
+      ], { duration: 700, easing: 'cubic-bezier(.22,1,.36,1)' });
+      out.forEach(a => a.cancel());
+      await back;
+      if (activeTab() === 'upload' || activeTab() === 'webcam') {
+        originalPopup('Cleared', 0, 'Your scouting history has been cleared. Ready for a new scan.', 'green');
+        $('popup-title').textContent = '✨ Log Cleared';
+      }
+    } finally {
       clearing = false;
-    }, 450 + items.length * step);
+    }
   };
 
   // ---------- Sounds ----------
