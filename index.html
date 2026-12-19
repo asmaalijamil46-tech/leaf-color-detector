@@ -28,6 +28,32 @@
 
     #inspect-preview-container, #back-btn-container { display: none; }
 
+    body.mode-weather #crop-selector,
+    body.mode-weather .workspace,
+    body.mode-weather #upload-mode,
+    body.mode-weather #webcam-mode,
+    body.mode-weather #analysis-panel,
+    body.mode-weather #status-banner,
+    body.mode-weather #label-container,
+    body.mode-weather #recommendation-box,
+    body.mode-weather #color-analysis,
+    body.mode-weather #physical-check-card,
+    body.mode-weather .history-section,
+    body.mode-map #crop-selector,
+    body.mode-map .workspace,
+    body.mode-map #upload-mode,
+    body.mode-map #webcam-mode,
+    body.mode-map #analysis-panel,
+    body.mode-map #status-banner,
+    body.mode-map #label-container,
+    body.mode-map #recommendation-box,
+    body.mode-map #color-analysis,
+    body.mode-map #physical-check-card,
+    body.mode-map .history-section {
+      display: none !important;
+    }
+
+
     h1 { font-size: 1.5rem; text-align: center; margin-bottom: 6px; color: #ffffff; }
     p.subtitle { text-align: center; font-size: 0.85rem; color: #a0a0a0; margin-bottom: 20px; }
 
@@ -81,11 +107,33 @@
       0%, 100% { transform: translateY(0); }
       50% { transform: translateY(-4px); }
     }
+    @keyframes popInModal {
+      from { opacity: 0; transform: scale(0.92) translateY(14px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
     .status-banner { animation: fadeInUp 0.4s ease; }
-    .status-banner.status-green, .status-banner.status-yellow, .status-banner.status-brown, .status-banner.status-pigment {
+    .status-banner.status-green, .status-banner.status-yellow, .status-banner.status-brown {
       animation: pulse 0.6s ease;
     }
     .history-item { animation: fadeInUp 0.3s ease; }
+
+    @keyframes pageSlideOut {
+      0% { opacity: 1; transform: translateX(0) scale(1); }
+      45% { opacity: 0.35; transform: translateX(65px) scale(0.97); }
+      100% { opacity: 0; transform: translateX(-110%) scale(0.94); }
+    }
+    @keyframes pageSlideIn {
+      0% { opacity: 0; transform: translateX(110%) scale(0.95); }
+      65% { opacity: 0.85; transform: translateX(-8px) scale(1.01); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    .history-item.clearing-page {
+      animation: pageSlideOut 0.45s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+    .history-list.sliding-in {
+      animation: pageSlideIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
     .tab-btn, .action-btn, .custom-file-upload, .back-btn {
       transition: transform 0.15s ease, background 0.2s;
     }
@@ -148,11 +196,20 @@
     .status-green { background-color: rgba(46, 125, 50, 0.25); color: #81c784; border: 1px solid #2e7d32; }
     .status-yellow { background-color: rgba(251, 192, 45, 0.25); color: #fff176; border: 1px solid #fbc02d; }
     .status-brown { background-color: rgba(211, 47, 47, 0.25); color: #e57373; border: 1px solid #d32f2f; }
-    .status-pigment { background-color: rgba(126, 87, 194, 0.25); color: #ce93d8; border: 1px solid #8e24aa; }
     .status-error { background-color: rgba(211, 47, 47, 0.3); color: #ff8a80; border: 1px solid #d32f2f; font-size: 0.85rem; }
     .status-info { background-color: rgba(33, 150, 243, 0.25); color: #90caf9; border: 1px solid #2196f3; }
 
     .label-container { margin-bottom: 20px; }
+    .label-container.swipe-out {
+      opacity: 0;
+      transform: translateX(-36px);
+      transition: opacity 0.24s ease, transform 0.24s ease;
+    }
+    .label-container.swipe-in {
+      opacity: 1;
+      transform: translateX(0);
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
     .bar-wrapper { margin-bottom: 12px; }
     .bar-info { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 4px; }
     .progress-bg { background-color: #2c2c2c; border-radius: 6px; height: 10px; overflow: hidden; }
@@ -160,6 +217,86 @@
 
     .recommendation-box { background-color: #282828; border-left: 4px solid #2196f3; border-radius: 8px; padding: 14px; font-size: 0.88rem; line-height: 1.45; margin-bottom: 20px; }
     .recommendation-box h3 { font-size: 0.95rem; color: #ffffff; margin-bottom: 6px; }
+
+    /* Pop-out result message modal */
+    .result-popup-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 5000;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      backdrop-filter: blur(3px);
+    }
+    .result-popup-backdrop.active {
+      display: flex;
+    }
+    .result-popup-card {
+      background: #1f242b;
+      border: 1px solid #3c4654;
+      border-radius: 16px;
+      max-width: 460px;
+      width: 100%;
+      padding: 20px 22px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+      animation: popInModal 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      position: relative;
+    }
+    .result-popup-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .result-popup-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .result-close-btn {
+      background: #2e3540;
+      border: 1px solid #4a5568;
+      color: #e2e8f0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s, transform 0.15s;
+    }
+    .result-close-btn:hover {
+      background: #475569;
+      transform: scale(1.06);
+    }
+    .result-popup-category {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .result-popup-category.green { background: rgba(46, 125, 50, 0.28); color: #81c784; border: 1px solid #2e7d32; }
+    .result-popup-category.yellow { background: rgba(251, 192, 45, 0.25); color: #fff176; border: 1px solid #fbc02d; }
+    .result-popup-category.info { background: rgba(33, 150, 243, 0.25); color: #90caf9; border: 1px solid #2196f3; }
+    .result-popup-category.brown { background: rgba(211, 47, 47, 0.28); color: #e57373; border: 1px solid #d32f2f; }
+    .result-popup-body {
+      font-size: 0.9rem;
+      line-height: 1.5;
+      color: #dbe2ea;
+      margin-bottom: 14px;
+    }
+    .result-popup-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
 
     .history-section { background-color: #252525; border-radius: 10px; padding: 16px; border: 1px solid #333; }
     .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -181,7 +318,7 @@
     .history-item.green { border-left-color: #4caf50; }
     .history-item.yellow { border-left-color: #fbc02d; }
     .history-item.brown { border-left-color: #ef5350; }
-    .history-item.pigment { border-left-color: #ab47bc; }
+    .history-item.info { border-left-color: #90a4ae; }
     .history-item.error { border-left-color: #ff8a80; }
     .history-thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
     .history-details { flex: 1; display: flex; flex-direction: column; font-size: 0.8rem; }
@@ -268,29 +405,6 @@
     .shop-item { background: #1a1a1a; padding: 8px; margin-bottom: 6px; border-radius: 6px; }
     .color-analysis { font-size: 0.8rem; color: #aaa; margin-top: 8px; }
 
-    .label-container.swipe-out {
-      opacity: 0;
-      transform: translateX(-36px);
-      transition: opacity 0.24s ease, transform 0.24s ease;
-    }
-    .label-container.swipe-in {
-      opacity: 1;
-      transform: translateX(0);
-      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .class-badge {
-      display: inline-block;
-      margin-top: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 700;
-      background: rgba(171, 71, 188, 0.18);
-      color: #e1bee7;
-      border: 1px solid rgba(171, 71, 188, 0.45);
-    }
-
-
     #swipe-transition-overlay {
       position: fixed;
       top: 0; left: 0; width: 100vw; height: 100vh;
@@ -322,6 +436,21 @@
     <div class="swipe-stripe" id="stripe-1" style="background-color: #2196f3; animation-delay: 0s;"></div>
     <div class="swipe-stripe" id="stripe-2" style="background-color: #2e7d32; animation-delay: 0.1s;"></div>
     <div class="swipe-stripe" id="stripe-3" style="background-color: #fbc02d; animation-delay: 0.2s;"></div>
+  </div>
+
+  <!-- Pop-out Result Message -->
+  <div class="result-popup-backdrop" id="result-popup" onclick="closeResultPopup(event)">
+    <div class="result-popup-card" onclick="event.stopPropagation()">
+      <div class="result-popup-header">
+        <span class="result-popup-title" id="popup-title">Leaf Scan Result</span>
+        <button class="result-close-btn" onclick="closeResultPopup()" aria-label="Close result message">✕</button>
+      </div>
+      <div id="popup-category-badge" class="result-popup-category green">Green</div>
+      <p class="result-popup-body" id="popup-message"></p>
+      <div class="result-popup-actions">
+        <button class="back-btn" onclick="closeResultPopup()">Close</button>
+      </div>
+    </div>
   </div>
 
   <div class="container" id="main-container">
@@ -357,19 +486,6 @@
       <button class="tab-btn" id="btn-map" onclick="switchTab('map')" data-i18n="map">🗺️ Shops Map</button>
     </div>
 
-    <div id="crop-selector" style="margin-bottom: 16px;">
-      <label style="display:block; font-size:0.85rem; color:#aaa; margin-bottom:6px;" data-i18n="cropLabel">Crop / Foliage Type (helps with natural pigments)</label>
-      <select id="cropSelect" class="location-input" onchange="updateCropHint()" style="margin-bottom:6px;">
-        <option value="standard">Standard Green Crop (Wheat, Rice, Spinach)</option>
-        <option value="red_cabbage">Red Cabbage / Purple Kale</option>
-        <option value="purple_basil">Purple Basil / Red Amaranth / Coleus</option>
-        <option value="young_mango">Young Mango / Rose Shoot</option>
-        <option value="variegated">Variegated Plant (Pothos, Croton, Caladium)</option>
-        <option value="unsure">Not sure / New crop</option>
-      </select>
-      <div id="cropHint" style="font-size:0.8rem; color:#90caf9; min-height:1.2em;"></div>
-    </div>
-
     <div class="workspace" id="workspace-layout">
       <div class="inspect-left">
         <div id="upload-mode" class="input-section">
@@ -391,23 +507,39 @@
         </div>
       </div>
 
-      <div class="inspect-right">
+      <div class="inspect-right" id="analysis-panel">
         <div id="status-banner" class="status-banner" data-i18n="ready">
           Status: Ready for Inspection
         </div>
 
         <div class="label-container" id="label-container">
           <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-0">Green</span><span id="percent-0">0%</span></div>
-            <div class="progress-bg"><div id="fill-0" class="progress-fill" style="width: 0%; background-color: #4caf50;"></div></div>
+            <div class="bar-info"><span id="class-0">-</span><span id="percent-0">0%</span></div>
+            <div class="progress-bg"><div id="fill-0" class="progress-fill" style="width: 0%;"></div></div>
           </div>
           <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-1">Yellowing</span><span id="percent-1">0%</span></div>
-            <div class="progress-bg"><div id="fill-1" class="progress-fill" style="width: 0%; background-color: #fbc02d;"></div></div>
+            <div class="bar-info"><span id="class-1">-</span><span id="percent-1">0%</span></div>
+            <div class="progress-bg"><div id="fill-1" class="progress-fill" style="width: 0%;"></div></div>
           </div>
           <div class="bar-wrapper">
-            <div class="bar-info"><span id="class-2">Brown / Discolored</span><span id="percent-2">0%</span></div>
-            <div class="progress-bg"><div id="fill-2" class="progress-fill" style="width: 0%; background-color: #ef5350;"></div></div>
+            <div class="bar-info"><span id="class-2">-</span><span id="percent-2">0%</span></div>
+            <div class="progress-bg"><div id="fill-2" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-3">-</span><span id="percent-3">0%</span></div>
+            <div class="progress-bg"><div id="fill-3" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-4">-</span><span id="percent-4">0%</span></div>
+            <div class="progress-bg"><div id="fill-4" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-5">-</span><span id="percent-5">0%</span></div>
+            <div class="progress-bg"><div id="fill-5" class="progress-fill" style="width: 0%;"></div></div>
+          </div>
+          <div class="bar-wrapper">
+            <div class="bar-info"><span id="class-6">-</span><span id="percent-6">0%</span></div>
+            <div class="progress-bg"><div id="fill-6" class="progress-fill" style="width: 0%;"></div></div>
           </div>
         </div>
 
@@ -415,7 +547,6 @@
           <h3 data-i18n="actionPlan">📋 Field Action Plan</h3>
           <p id="recommendation-text" data-i18n="uploadPrompt">Upload or scan a leaf image to generate localized crop diagnostic recommendations.</p>
           <div id="color-analysis" class="color-analysis"></div>
-          <div id="category-badge" class="class-badge" style="display:none;"></div>
         </div>
 
         <div id="physical-check-card" style="display:none; background:#1b212c; border:1px solid #3b82f6; border-radius:12px; padding:14px; margin-top:12px;">
@@ -482,7 +613,8 @@
 
   <script>
     const MODEL_URL = "https://teachablemachine.withgoogle.com/models/mKDg-wHKq/";
-    const PIGMENT_CLASSES = ["anthocyanin", "purple", "red", "variegated", "waxy", "silver", "blue"];
+    const CLASS_COLORS = { 'Green': '#4caf50', 'Yellow': '#fbc02d', 'Brown - Discolored': '#ef5350', 'Not A Leaf': '#90a4ae', 'Purple / Red (natural)': '#ab47bc', 'Variegated (natural)': '#26c6da', 'Waxy Silver-Blue (natural)': '#78909c' };
+    const ORIGINAL_CLASSES = ["Green", "Yellow", "Brown - Discolored", "Not A Leaf", "Purple / Red (natural)", "Variegated (natural)", "Waxy Silver-Blue (natural)"];
 
     let model = null;
     let isWebcamActive = false;
@@ -492,6 +624,8 @@
     let mediaStream = null;
     let demoMode = false;
     let scanHistory = [];
+    let lastClass = null;
+    const NATURAL_CLASSES = ['Purple / Red (natural)', 'Variegated (natural)', 'Waxy Silver-Blue (natural)'];
 
     let currentLang = 'en';
     try {
@@ -510,32 +644,32 @@
       standard: {
         en: "Standard Green Crop (Wheat, Rice, Spinach)",
         pigmentSafe: false,
-        hint: "Green is expected. Yellowing or browning may indicate stress or disease."
+        hint: "Green is expected. Yellow or Brown - Discolored may indicate stress or disease."
       },
       red_cabbage: {
         en: "Red Cabbage / Purple Kale",
         pigmentSafe: true,
-        hint: "Natural purple/red anthocyanins — check firmness & spots, not color alone."
+        hint: "Natural purple/red pigments — check firmness & spots using the 3-Question Check."
       },
       purple_basil: {
         en: "Purple Basil / Red Amaranth / Coleus",
         pigmentSafe: true,
-        hint: "Purple or red tones can be natural. Watch for slimy rot or spreading spots."
+        hint: "Non-green pigments can be natural. Watch for soft rot or spreading spots."
       },
       young_mango: {
         en: "Young Mango / Rose Shoot",
         pigmentSafe: true,
-        hint: "New shoots often start reddish or bronze before turning green."
+        hint: "New shoots often look reddish or bronze before settling into Green."
       },
       variegated: {
         en: "Variegated Plant (Pothos, Croton, Caladium)",
         pigmentSafe: true,
-        hint: "Cream, white, or patterned areas are often natural variegation."
+        hint: "Variegated patterns can skew color readings — verify tissue health physically."
       },
       unsure: {
         en: "Not sure / New crop",
         pigmentSafe: true,
-        hint: "Unsure? Use physical checks (firmness, spots, location) on non-green leaves."
+        hint: "Unsure? Use physical checks (firmness, spots, location) to confirm leaf health."
       }
     };
 
@@ -802,20 +936,40 @@
       }
     };
 
+    function openResultPopup(categoryName, pct, advice, tag) {
+      const popup = document.getElementById('result-popup');
+      const titleEl = document.getElementById('popup-title');
+      const badgeEl = document.getElementById('popup-category-badge');
+      const msgEl = document.getElementById('popup-message');
+
+      titleEl.textContent = `Result: ${categoryName}`;
+      badgeEl.textContent = categoryName;
+      badgeEl.className = `result-popup-category ${tag === 'yellow' ? 'yellow' : tag === 'brown' ? 'brown' : tag === 'info' ? 'info' : 'green'}`;
+      msgEl.textContent = advice;
+      popup.classList.add('active');
+    }
+
+    function closeResultPopup(event) {
+      if (event && event.target !== event.currentTarget) return;
+      document.getElementById('result-popup').classList.remove('active');
+    }
+
     function updateCropHint() {
-      const val = document.getElementById('cropSelect').value;
-      const hintEl = document.getElementById('cropHint');
-      hintEl.textContent = crops[val]?.hint || "";
       refreshPhysicalCheckVisibility();
     }
 
-    function refreshPhysicalCheckVisibility(labelText = "") {
-      const cropVal = document.getElementById('cropSelect').value;
-      const isPigmentCrop = Boolean(crops[cropVal]?.pigmentSafe);
-      const lowerLabel = (labelText || "").toLowerCase();
-      const isPigmentClass = PIGMENT_CLASSES.some(k => lowerLabel.includes(k));
+    function refreshPhysicalCheckVisibility() {
+      const activeTabBtn = document.querySelector('.tab-btn.active');
+      const activeId = activeTabBtn ? activeTabBtn.id : '';
+      const isToolTab = (activeId === 'btn-weather' || activeId === 'btn-map');
+      const isPigmentCrop = NATURAL_CLASSES.includes(lastClass);
       const card = document.getElementById('physical-check-card');
-      card.style.display = (isPigmentCrop || isPigmentClass) ? 'block' : 'none';
+      if (!card) return;
+      if (isToolTab || !isPigmentCrop) {
+        card.style.setProperty('display', 'none', 'important');
+      } else {
+        card.style.setProperty('display', 'block', 'important');
+      }
     }
 
     function evaluatePhysicalCheck() {
@@ -906,16 +1060,84 @@
       });
     }
 
+    function setAnalysisHidden(hidden) {
+      const ids = [
+        'crop-selector',
+        'workspace-layout',
+        'upload-mode',
+        'webcam-mode',
+        'analysis-panel',
+        'status-banner',
+        'label-container',
+        'recommendation-box',
+        'color-analysis',
+        'physical-check-card',
+        'inspect-preview-container',
+        'back-btn-container'
+      ];
+      ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          if (hidden) {
+            el.dataset.prevDisplay = el.style.display || '';
+            el.style.setProperty('display', 'none', 'important');
+          } else {
+            el.style.removeProperty('display');
+            if (el.dataset.prevDisplay !== undefined) {
+              el.style.display = el.dataset.prevDisplay;
+            }
+          }
+        }
+      });
+
+      const historySec = document.querySelector('.history-section');
+      if (historySec) {
+        if (hidden) {
+          historySec.dataset.prevDisplay = historySec.style.display || '';
+          historySec.style.setProperty('display', 'none', 'important');
+        } else {
+          historySec.style.removeProperty('display');
+          if (historySec.dataset.prevDisplay !== undefined) {
+            historySec.style.display = historySec.dataset.prevDisplay;
+          }
+        }
+      }
+    }
+
     function switchTab(tab) {
       playSound('click');
       triggerSwipeTransition();
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById('btn-' + tab).classList.add('active');
+      const activeBtn = document.getElementById('btn-' + tab);
+      if (activeBtn) activeBtn.classList.add('active');
 
-      document.getElementById('upload-mode').style.display = tab === 'upload' ? 'flex' : 'none';
-      document.getElementById('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
-      document.getElementById('weather-section').classList.toggle('active', tab === 'weather');
-      document.getElementById('map-section').classList.toggle('active', tab === 'map');
+      document.body.classList.remove('mode-weather', 'mode-map');
+      if (tab === 'weather') document.body.classList.add('mode-weather');
+      if (tab === 'map') document.body.classList.add('mode-map');
+
+      const isToolTab = (tab === 'weather' || tab === 'map');
+
+      // Show/hide weather and map sections explicitly
+      const weatherSec = document.getElementById('weather-section');
+      const mapSec = document.getElementById('map-section');
+      if (weatherSec) {
+        weatherSec.classList.toggle('active', tab === 'weather');
+        weatherSec.style.setProperty('display', tab === 'weather' ? 'block' : 'none', 'important');
+      }
+      if (mapSec) {
+        mapSec.classList.toggle('active', tab === 'map');
+        mapSec.style.setProperty('display', tab === 'map' ? 'block' : 'none', 'important');
+      }
+
+      setAnalysisHidden(isToolTab);
+
+      if (!isToolTab) {
+        const uploadEl = document.getElementById('upload-mode');
+        const webcamEl = document.getElementById('webcam-mode');
+        if (uploadEl) uploadEl.style.setProperty('display', tab === 'upload' ? 'flex' : 'none', 'important');
+        if (webcamEl) webcamEl.style.setProperty('display', tab === 'webcam' ? 'flex' : 'none', 'important');
+        refreshPhysicalCheckVisibility();
+      }
 
       if (tab === 'webcam') {
         startWebcam();
@@ -923,8 +1145,9 @@
         stopWebcam();
       }
 
-      if (tab === 'map' && !map) {
+      if (tab === 'map') {
         initMap();
+        setTimeout(() => { if (map) map.invalidateSize(); }, 150);
       }
     }
 
@@ -981,61 +1204,33 @@
       const pBrown = Math.max(0, 100 - pGreen - pYellow);
       return [
         { className: 'Green', probability: pGreen / 100 },
-        { className: 'Yellowing', probability: pYellow / 100 },
-        { className: 'Brown / Discolored', probability: pBrown / 100 }
+        { className: 'Yellow', probability: pYellow / 100 },
+        { className: 'Brown - Discolored', probability: pBrown / 100 }
       ];
     }
 
-    function classifyCategory(topName, topPct) {
-      const lower = (topName || "").toLowerCase();
-      if (topPct < 45) {
-        return {
-          category: "Uncertain / Needs Closer Check",
-          statusClass: "status-info",
-          historyTag: "error",
-          advice: "Confidence is low—the image didn't clearly match a single class. Try better lighting, a closer leaf view, or use the 3-Question Physical Check.",
-          sound: "warning",
-          showBars: false
-        };
-      }
-      if (PIGMENT_CLASSES.some(k => lower.includes(k))) {
-        return {
-          category: "Natural Pigment / Variegation",
-          statusClass: "status-pigment",
-          historyTag: "pigment",
-          advice: "Matches natural leaf pigment/pattern rather than a standard green leaf. Use the 3-Question Physical Check to tell natural color apart from decay.",
-          sound: "success",
-          showBars: false
-        };
+    function mapToOriginalClass(rawName) {
+      const lower = (rawName || "").toLowerCase().replace(/[_-]+/g, " ");
+      const make = (className, statusClass, historyTag, advice, sound) => ({ className, statusClass, historyTag, advice, sound });
+      if (lower.includes("not a leaf") || lower.includes("no leaf")) {
+        return make("Not A Leaf", "status-info", "info", "No leaf detected. Hold a single leaf close to the camera in good light and try again.", "warning");
       }
       if (lower.includes("yellow")) {
-        return {
-          category: "Yellowing / Nutrient or Water Stress",
-          statusClass: "status-yellow",
-          historyTag: "yellow",
-          advice: "Yellowing detected. Check soil drainage, watering schedule, and nitrogen availability.",
-          sound: "warning",
-          showBars: true
-        };
+        return make("Yellow", "status-yellow", "yellow", "Yellow leaf class detected. Check soil drainage, watering schedule, and nutrient levels.", "warning");
       }
       if (lower.includes("brown") || lower.includes("discolor") || lower.includes("spot") || lower.includes("rot")) {
-        return {
-          category: "Browning / Lesion or Pest Stress",
-          statusClass: "status-brown",
-          historyTag: "brown",
-          advice: "Discoloration or browning detected. Inspect leaf margins/spots for pests, sun stress, or fungal lesions.",
-          sound: "warning",
-          showBars: true
-        };
+        return make("Brown - Discolored", "status-brown", "brown", "Brown - Discolored leaf class detected. Inspect leaf margins/spots for stress, pests, or disease.", "warning");
       }
-      return {
-        category: "Healthy Green Foliage",
-        statusClass: "status-green",
-        historyTag: "green",
-        advice: "Healthy green foliage detected. Maintain balanced irrigation and sunlight.",
-        sound: "success",
-        showBars: true
-      };
+      if (lower.includes("anthocyanin") || lower.includes("purple")) {
+        return make("Purple / Red (natural)", "status-green", "green", "Purple/red pigment detected. This is often natural (anthocyanin). Use the 3-Question Physical Check to confirm the leaf is firm and healthy.", "success");
+      }
+      if (lower.includes("variegated")) {
+        return make("Variegated (natural)", "status-green", "green", "Variegated pattern detected. Mixed colors are normal for this plant. Check firmness and spreading spots to confirm health.", "success");
+      }
+      if (lower.includes("waxy") || lower.includes("silver") || lower.includes("blue")) {
+        return make("Waxy Silver-Blue (natural)", "status-green", "green", "Waxy silver-blue coating detected. This protective bloom is natural for many plants and is not a disease sign.", "success");
+      }
+      return make("Green", "status-green", "green", "Green leaf class detected. Maintain balanced irrigation and sunlight.", "success");
     }
 
     async function analyzeImageElement(imgEl, dataUrl = "") {
@@ -1050,75 +1245,72 @@
         preds = analyzeColorHeuristic(imgEl);
       }
 
-      const sorted = [...preds].sort((a, b) => b.probability - a.probability);
-      const top = sorted[0] || { className: "Unknown", probability: 0 };
-      const topName = (top.className || "Unknown").replace(/_/g, ' ');
-      const topPct = Math.round((top.probability || 0) * 100);
-      const result = classifyCategory(topName, topPct);
+      // Bucket all predictions strictly into the 3 original classes: Green, Yellow, Brown - Discolored
+      const totals = {};
+      ORIGINAL_CLASSES.forEach(c => totals[c] = 0);
+      preds.forEach(p => {
+        const mapped = mapToOriginalClass(p.className).className;
+        totals[mapped] += (p.probability || 0);
+      });
+
+      const originalRows = ORIGINAL_CLASSES.map(cls => ({
+        className: cls,
+        probability: totals[cls]
+      })).sort((a, b) => b.probability - a.probability);
+
+      const topMapped = mapToOriginalClass(originalRows[0].className);
+      const topPct = Math.round((originalRows[0].probability || 0) * 100);
 
       const labelContainer = document.getElementById('label-container');
       const banner = document.getElementById('status-banner');
       const recText = document.getElementById('recommendation-text');
       const colorAnalysis = document.getElementById('color-analysis');
-      const catBadge = document.getElementById('category-badge');
 
-      // Presentation swipe transition before revealing the category answer
       triggerSwipeTransition();
+      labelContainer.style.display = 'block';
       labelContainer.classList.remove('swipe-in');
       labelContainer.classList.add('swipe-out');
       banner.className = 'status-banner status-info';
-      banner.textContent = 'Transitioning to category answer...';
+      banner.textContent = 'Transitioning to result...';
 
       setTimeout(() => {
-        for (let i = 0; i < 3; i++) {
-          const item = sorted[i] || { className: `Class ${i + 1}`, probability: 0 };
-          const pct = Math.round((item.probability || 0) * 100);
+        for (let i = 0; i < ORIGINAL_CLASSES.length; i++) {
+          const row = originalRows[i];
+          const pct = Math.round((row.probability || 0) * 100);
           const nameEl = document.getElementById(`class-${i}`);
           const pctEl = document.getElementById(`percent-${i}`);
           const fillEl = document.getElementById(`fill-${i}`);
-          const cLower = (item.className || "").toLowerCase();
 
-          if (nameEl) nameEl.textContent = item.className.replace(/_/g, ' ');
+          if (nameEl) nameEl.textContent = row.className;
           if (pctEl) pctEl.textContent = `${pct}%`;
           if (fillEl) {
-            fillEl.style.width = `${pct}%`;
-            if (PIGMENT_CLASSES.some(k => cLower.includes(k))) {
-              fillEl.style.backgroundColor = '#ab47bc';
-            } else if (cLower.includes('yellow')) {
-              fillEl.style.backgroundColor = '#fbc02d';
-            } else if (cLower.includes('brown') || cLower.includes('discolor')) {
-              fillEl.style.backgroundColor = '#ef5350';
-            } else {
-              fillEl.style.backgroundColor = '#4caf50';
-            }
+            fillEl.style.width = i === 0 ? '100%' : '0%';
+            fillEl.style.backgroundColor = CLASS_COLORS[row.className] || '#4caf50';
           }
         }
 
-        // Hide raw bars when it's a pigment/uncertain match so it doesn't show jarring 100% / 0% bars
-        labelContainer.style.display = result.showBars ? 'block' : 'none';
         labelContainer.classList.remove('swipe-out');
         labelContainer.classList.add('swipe-in');
 
-        banner.className = `status-banner ${result.statusClass}`;
-        banner.textContent = `Category: ${result.category} (${topPct}%)`;
-        recText.textContent = result.advice;
-        colorAnalysis.textContent = `Model signal: ${topName} (${topPct}% confidence)`;
-        if (catBadge) {
-          catBadge.style.display = 'inline-block';
-          catBadge.textContent = `Assigned Category: ${result.category}`;
-        }
-        refreshPhysicalCheckVisibility(topName);
-        playSound(result.sound);
+        banner.className = `status-banner ${topMapped.statusClass}`;
+        banner.textContent = `Status: ${topMapped.className}`;
+        recText.textContent = topMapped.advice;
+        colorAnalysis.textContent = `Leaf color: ${topMapped.className}`;
+        lastClass = topMapped.className;
+        refreshPhysicalCheckVisibility();
+        playSound(topMapped.sound);
 
         const now = new Date();
         document.getElementById('timestamp-stamp').textContent = `Timestamp: ${now.toLocaleTimeString()}`;
 
         addHistoryEntry({
-          title: `${result.category} (${topPct}%)`,
+          title: `${topMapped.className}`,
           time: now.toLocaleString(),
-          tag: result.historyTag,
+          tag: topMapped.historyTag,
           thumb: dataUrl || imgEl.src
         });
+
+        openResultPopup(topMapped.className, topPct, topMapped.advice, topMapped.historyTag);
       }, 360);
     }
 
@@ -1160,8 +1352,29 @@
 
     function clearHistoryWithAnimation() {
       playSound('click');
-      scanHistory = [];
-      renderHistory();
+      const list = document.getElementById('history-list');
+      const items = Array.from(list.querySelectorAll('.history-item'));
+
+      if (!items.length || !scanHistory.length) {
+        scanHistory = [];
+        renderHistory();
+        return;
+      }
+
+      triggerSwipeTransition();
+      items.forEach((el, idx) => {
+        el.style.animationDelay = `${idx * 0.06}s`;
+        el.classList.add('clearing-page');
+      });
+
+      const totalWait = 450 + (items.length - 1) * 60;
+      setTimeout(() => {
+        scanHistory = [];
+        renderHistory();
+        list.classList.remove('sliding-in');
+        void list.offsetWidth;
+        list.classList.add('sliding-in');
+      }, totalWait);
     }
 
     async function startWebcam() {
@@ -1340,5 +1553,216 @@
       loadModel();
     });
   </script>
+<style>
+  [id^="percent-"] { display: none; }
+  body.mode-weather #inspect-preview-container, body.mode-map #inspect-preview-container,
+  body.mode-weather #back-btn-container, body.mode-map #back-btn-container { display: none !important; }
+  body.mode-weather .meta-info,
+  body.mode-map .meta-info,
+  body.mode-weather #result-popup,
+  body.mode-map #result-popup { display: none !important; }
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const activeTab = () => document.querySelector('.tab-btn.active')?.id.replace('btn-', '');
+
+  function showRows(rows) {
+    rows.forEach((row, i) => {
+      const pct = Math.round(row.probability * 100);
+      $('class-' + i).textContent = row.className;
+      $('percent-' + i).textContent = pct + '%';
+      $('fill-' + i).style.width = (i === 0 && row.probability > 0 ? 100 : 0) + '%';
+      $('fill-' + i).style.backgroundColor = CLASS_COLORS[row.className];
+    });
+  }
+
+  function resetAnalysis() {
+    const t = translations[currentLang] || translations.en;
+    showRows(ORIGINAL_CLASSES.map(c => ({ className: c, probability: 0 })));
+    $('status-banner').className = 'status-banner';
+    $('status-banner').textContent = t.ready;
+    $('recommendation-text').textContent = t.uploadPrompt;
+    $('color-analysis').textContent = '';
+    $('check-verdict').textContent = '';
+    lastClass = null;
+    refreshPhysicalCheckVisibility();
+    $('timestamp-stamp').textContent = 'Timestamp: --';
+    const img = $('preview-img');
+    img.onload = null;
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    $('placeholder-text').style.display = '';
+    $('image-input').value = '';
+  }
+
+  // ---------- Tabs ----------
+  switchTab = function (tab) {
+    const previous = activeTab();
+    if (tab === previous) return;
+    playSound('click');
+    triggerSwipeTransition();
+    closeResultPopup();
+
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.id === 'btn-' + tab));
+    document.body.classList.toggle('mode-weather', tab === 'weather');
+    document.body.classList.toggle('mode-map', tab === 'map');
+
+    ['weather', 'map'].forEach(name => {
+      const sec = $(name + '-section');
+      sec.classList.toggle('active', tab === name);
+      sec.style.setProperty('display', tab === name ? 'block' : 'none', 'important');
+    });
+
+    if (tab === 'upload' || tab === 'webcam') {
+      $('upload-mode').style.display = tab === 'upload' ? 'flex' : 'none';
+      $('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
+    }
+    lastSeen = null;
+    if (tab !== previous) { exitInspectMode(); resetAnalysis(); }
+    refreshPhysicalCheckVisibility();
+
+    if (tab === 'webcam') startWebcam(); else stopWebcam();
+    if (tab === 'map') {
+      initMap();
+      setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+    }
+  };
+
+  const originalPopup = openResultPopup;
+  openResultPopup = function (...args) {
+    if (activeTab() === 'upload') originalPopup(...args);
+  };
+
+  // ---------- Live camera analysis ----------
+  let busy = false, lastSeen = null;
+  const frame = document.createElement('canvas');
+  frame.width = frame.height = 224;
+
+  function canScan() {
+    return activeTab() === 'webcam' && isWebcamActive && videoElement &&
+      videoElement.readyState >= 2 && videoElement.videoWidth > 0 &&
+      !$('main-container').classList.contains('inspect-mode') && !document.hidden;
+  }
+
+  setInterval(async () => {
+    if (busy || !canScan()) return;
+    busy = true;
+    const video = videoElement;
+    try {
+      const side = Math.min(video.videoWidth, video.videoHeight);
+      frame.getContext('2d').drawImage(video,
+        (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 224, 224);
+      let preds;
+      try {
+        preds = (model && !demoMode) ? await model.predict(frame) : analyzeColorHeuristic(frame);
+      } catch (e) {
+        preds = analyzeColorHeuristic(frame);
+      }
+      if (!canScan() || video !== videoElement) return;
+
+      const totals = {};
+      ORIGINAL_CLASSES.forEach(c => totals[c] = 0);
+      preds.forEach(p => totals[mapToOriginalClass(p.className).className] += p.probability || 0);
+      const rows = ORIGINAL_CLASSES
+        .map(c => ({ className: c, probability: totals[c] }))
+        .sort((a, b) => b.probability - a.probability);
+      const top = mapToOriginalClass(rows[0].className);
+      const pct = Math.round(rows[0].probability * 100);
+
+      const stable = top.className === lastSeen;
+      lastSeen = top.className;
+      if (!stable) return;
+      showRows(rows);
+      $('status-banner').className = 'status-banner ' + top.statusClass;
+      $('status-banner').textContent = `🔴 LIVE: ${top.className}`;
+      $('recommendation-text').textContent = top.advice;
+      $('color-analysis').textContent = `Leaf color: ${top.className}`;
+      lastClass = top.className;
+      refreshPhysicalCheckVisibility();
+    } finally {
+      busy = false;
+    }
+  }, 700);
+
+  // ---------- Clear log: same animation as a result + ripple sound ----------
+  let clearing = false;
+  clearHistoryWithAnimation = async function () {
+    if (clearing) return;
+    clearing = true;
+    playSound('ripple');
+    triggerSwipeTransition();
+    const panels = [$('analysis-panel'), document.querySelector('.history-section')];
+    const slide = (frames, options) =>
+      Promise.all(panels.map(el => el.animate(frames, options)).map(a => a.finished.then(() => a)));
+    let out = [];
+    try {
+      out = await slide([
+        { transform: 'translateX(0)', opacity: 1 },
+        { transform: 'translateX(-110%)', opacity: 0 }
+      ], { duration: 650, easing: 'cubic-bezier(.55,0,.35,1)', fill: 'forwards' });
+      scanHistory = [];
+      renderHistory();
+      resetAnalysis();
+      const back = slide([
+        { transform: 'translateX(110%)', opacity: 0 },
+        { transform: 'translateX(0)', opacity: 1 }
+      ], { duration: 700, easing: 'cubic-bezier(.22,1,.36,1)' });
+      out.forEach(a => a.cancel());
+      await back;
+      if (activeTab() === 'upload' || activeTab() === 'webcam') {
+        originalPopup('Cleared', 0, 'Your scouting history has been cleared. Ready for a new scan.', 'green');
+        $('popup-title').textContent = '✨ Log Cleared';
+      }
+    } finally {
+      clearing = false;
+    }
+  };
+
+  // ---------- Sounds ----------
+  playSound = function (type) {
+    initAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+
+    function note(freq, start, length, volume, endFreq = freq, wave = 'sine') {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const t = now + start;
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, t + length * 0.6);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(volume, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + length + 0.02);
+    }
+
+    try {
+      if (type === 'success') {
+        [523, 659, 784, 1047].forEach((f, i) => {
+          note(f, i * 0.09, 0.55, 0.09);
+          note(f * 2, i * 0.09, 0.35, 0.025);
+        });
+      } else if (type === 'warning') {
+        [587, 494, 392].forEach((f, i) => note(f, i * 0.13, 0.45, 0.09, f, 'triangle'));
+      } else if (type === 'error') {
+        note(330, 0, 0.35, 0.09, 220, 'triangle');
+        note(247, 0.18, 0.5, 0.09, 165, 'triangle');
+      } else if (type === 'ripple') {
+        for (let echo = 0; echo < 3; echo++) {
+          [500, 620, 760, 930].forEach((f, i) =>
+            note(f, i * 0.09 + echo * 0.32, 0.28, 0.11 / (echo + 1.3), f * 1.8));
+        }
+      } else {
+        note(420, 0, 0.16, 0.08, 840);
+      }
+    } catch (e) {}
+  };
+})();
+</script>
 </body>
 </html>
