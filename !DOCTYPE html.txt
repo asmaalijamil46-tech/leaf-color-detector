@@ -1555,6 +1555,8 @@
   </script>
 <style>
   [id^="percent-"] { display: none; }
+  body.mode-weather #inspect-preview-container, body.mode-map #inspect-preview-container,
+  body.mode-weather #back-btn-container, body.mode-map #back-btn-container { display: none !important; }
   body.mode-weather .meta-info,
   body.mode-map .meta-info,
   body.mode-weather #result-popup,
@@ -1597,6 +1599,7 @@
   // ---------- Tabs ----------
   switchTab = function (tab) {
     const previous = activeTab();
+    if (tab === previous) return;
     playSound('click');
     triggerSwipeTransition();
     closeResultPopup();
@@ -1616,7 +1619,7 @@
       $('webcam-mode').style.display = tab === 'webcam' ? 'flex' : 'none';
     }
     lastSeen = null;
-    if (tab === 'webcam' || previous === 'webcam') resetAnalysis();
+    if (tab !== previous) { exitInspectMode(); resetAnalysis(); }
     refreshPhysicalCheckVisibility();
 
     if (tab === 'webcam') startWebcam(); else stopWebcam();
