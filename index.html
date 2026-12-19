@@ -1537,9 +1537,11 @@
       const variants = [q, spaced, clean(q), clean(spaced), clean(q.split(',')[0]), clean(spaced.split(',')[0]), q.replace(/\s+/g, '')]
         .filter((v, i, a) => v && a.indexOf(v) === i);
       for (const v of variants) {
-        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=${count}&language=en`);
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=${Math.max(count, 10)}&language=en`);
         const data = await res.json();
-        if (data.results && data.results.length) return data.results;
+        // keep only real places (cities, towns, regions, countries) - the database also lists schools, mosques, etc.
+        const places = (data.results || []).filter(r => /^(PPL|ADM|PCL)/.test(r.feature_code || ''));
+        if (places.length) return places.slice(0, count);
       }
       return [];
     }
@@ -1643,7 +1645,12 @@
         });
         if (!res.ok) throw new Error('overpass ' + res.status);
         const data = await res.json();
-        return (data.elements || []).map(e => ({
+        const NOT_A_SHOP_NAME = /school|college|university|academy|institute|madrasa|madrassa|kindergarten|campus|hospital|clinic|mosque|masjid|church|temple|bank/i;
+        const NOT_A_SHOP_TAG = /^(school|college|university|kindergarten|hospital|clinic|place_of_worship|bank|library|research_institute)$/;
+        return (data.elements || []).filter(e => {
+          const t = e.tags || {};
+          return !NOT_A_SHOP_NAME.test(t.name || '') && !NOT_A_SHOP_TAG.test(t.amenity || '') && !t.education;
+        }).map(e => ({
           name: (e.tags && e.tags.name) || SHOP_TYPES[e.tags && e.tags.shop] || 'Agricultural shop',
           kind: SHOP_TYPES[e.tags && e.tags.shop] || 'Crop / garden shop',
           address: [e.tags && e.tags['addr:street'], e.tags && e.tags['addr:city']].filter(Boolean).join(', '),
