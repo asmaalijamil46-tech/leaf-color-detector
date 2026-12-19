@@ -1904,6 +1904,18 @@
 <style>
   #label-container { display: none !important; }
   .scan-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 12px; }
+  .curtain { position: absolute; top: 0; bottom: 0; width: 50.6%; z-index: 5; transition: transform 1.3s cubic-bezier(.65, 0, .25, 1);
+    background: repeating-linear-gradient(90deg, rgba(88,18,34,.80) 0 12px, rgba(122,28,48,.80) 12px 26px, rgba(70,12,26,.80) 26px 38px);
+    -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); box-shadow: inset 0 -30px 40px rgba(0,0,0,.35); }
+  .curtain.l { left: 0; border-right: 2px solid rgba(0,0,0,.45); }
+  .curtain.r { right: 0; border-left: 2px solid rgba(0,0,0,.45); }
+  .scan-overlay.open .curtain.l { transform: translateX(-102%); }
+  .scan-overlay.open .curtain.r { transform: translateX(102%); }
+  .curtain-rod { position: absolute; left: 0; right: 0; top: 0; height: 7px; z-index: 6; background: linear-gradient(#e0b857, #8a6b22); box-shadow: 0 2px 6px rgba(0,0,0,.5); transition: opacity .6s .8s; }
+  .scan-overlay.open .curtain-rod { opacity: 0; }
+  .curtain-msg { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); z-index: 7; text-align: center; font-weight: 700; font-size: .95rem; color: #fff; text-shadow: 0 2px 8px #000; transition: opacity .5s; }
+  .scan-overlay.open .curtain-msg { opacity: 0; }
+  .scan-overlay:not(.open) .scan-sweep, .scan-overlay:not(.open) .scan-label { display: none; }
   .scan-sweep { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, transparent, #4fc3f7, transparent); box-shadow: 0 0 16px 4px rgba(79,195,247,.55); animation: sweepY 2.6s ease-in-out infinite alternate; }
   .scan-overlay.found .scan-sweep { display: none; }
   @keyframes sweepY { from { top: 0; } to { top: calc(100% - 3px); } }
@@ -1953,7 +1965,7 @@
     $('color-analysis').textContent = '';
     $('check-verdict').textContent = '';
     lastClass = null;
-    resetScanner();
+    resetScanner(true);
     refreshPhysicalCheckVisibility();
     $('timestamp-stamp').textContent = 'Timestamp: --';
     const img = $('preview-img');
@@ -2010,7 +2022,7 @@
   const FINAL_CONF = 0.88;  // tight re-check of the boxed leaf after the laser scan
   const MIN_AGREE = 2;      // a real leaf fills several overlapping pieces; one lone piece is treated as a false alarm
   const touches = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  const scan = { phase: 'search', cls: null, streak: 0, miss: 0, alt: 0, busy: false, token: 0 };
+  const scan = { phase: 'search', cls: null, streak: 0, miss: 0, alt: 0, busy: false, token: 0, curtainOpen: false, plainStreak: 0, busyStreak: 0, dark: false };
   const grid = document.createElement('canvas');
   grid.width = grid.height = 224;
 
@@ -2027,7 +2039,9 @@
     o = document.createElement('div');
     o.id = 'scan-overlay';
     o.className = 'scan-overlay';
-    o.innerHTML = '<div class="scan-sweep"></div><div class="scan-label" id="scan-label">🔍 Scanning the room...</div>' +
+    o.innerHTML = '<div class="curtain l"></div><div class="curtain r"></div><div class="curtain-rod"></div>' +
+      '<div class="curtain-msg" id="curtain-msg">🎭 Place the leaf on a plain background</div>' +
+      '<div class="scan-sweep"></div><div class="scan-label" id="scan-label">🔍 Scanning the room...</div>' +
       '<div class="scan-box" id="scan-box"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>' +
       '<div class="scan-laser"></div><div class="scan-chip" id="scan-chip"></div></div>';
     holder.appendChild(o);
@@ -2055,6 +2069,62 @@
     };
     for (const y of pos(vh)) for (const x of pos(vw)) out.push({ x, y, w: s, h: s });
     return out;
+  }
+
+  // --- find the plant itself: shrink a region to its vivid-green pixels so the box,
+  //     the laser and the final check look at the leaf and not the background around it ---
+  const maskCv = document.createElement('canvas');
+  const isVividGreen = (r, g, b) => g > r + 20 && g > b + 40 && g > 90;
+  function greenFraction(cv) {
+    const d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (isVividGreen(d[i], d[i + 1], d[i + 2])) n++;
+    return n / (d.length / 4);
+  }
+  function refineBox(box, video) {
+    const k = 96 / Math.max(box.w, box.h);
+    const w = Math.max(8, Math.round(box.w * k)), h = Math.max(8, Math.round(box.h * k));
+    maskCv.width = w; maskCv.height = h;
+    const ctx = maskCv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const cols = new Array(w).fill(0), rows = new Array(h).fill(0);
+    let n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (isVividGreen(d[i], d[i + 1], d[i + 2])) { cols[x]++; rows[y]++; n++; }
+    }
+    if (n / (w * h) < 0.06) return box;            // not a green plant (purple, waxy...): keep the region as is
+    const span = (arr) => {                         // ignore the outermost 4% of green pixels (noise)
+      let acc = 0, lo = 0, hi = arr.length - 1;
+      for (let i = 0; i < arr.length; i++) { acc += arr[i]; if (acc >= n * 0.04) { lo = i; break; } }
+      acc = 0;
+      for (let i = arr.length - 1; i >= 0; i--) { acc += arr[i]; if (acc >= n * 0.04) { hi = i; break; } }
+      return [lo, hi + 1];
+    };
+    const [x1, x2] = span(cols), [y1, y2] = span(rows);
+    let rw = (x2 - x1) / k, rh = (y2 - y1) / k;
+    let rx = box.x + x1 / k, ry = box.y + y1 / k;
+    const minSide = 0.18 * Math.min(video.videoWidth, video.videoHeight);
+    const padW = Math.max(rw * 0.06, (minSide - rw) / 2, 0), padH = Math.max(rh * 0.06, (minSide - rh) / 2, 0);
+    rx -= padW; rw += 2 * padW; ry -= padH; rh += 2 * padH;
+    rx = Math.max(box.x, rx); ry = Math.max(box.y, ry);
+    rw = Math.min(box.x + box.w - rx, rw); rh = Math.min(box.y + box.h - ry, rh);
+    return { x: rx, y: ry, w: rw, h: rh };
+  }
+
+  function coreBox(hits, vw, vh) {
+    const GX = 32, GY = 24, cnt = new Array(GX * GY).fill(0);
+    hits.forEach(h => {
+      const gx1 = Math.floor(h.x / vw * GX), gx2 = Math.ceil((h.x + h.w) / vw * GX);
+      const gy1 = Math.floor(h.y / vh * GY), gy2 = Math.ceil((h.y + h.h) / vh * GY);
+      for (let gy = gy1; gy < gy2; gy++) for (let gx = gx1; gx < gx2; gx++) cnt[gy * GX + gx]++;
+    });
+    const mx = Math.max(...cnt), thr = Math.max(2, Math.ceil(mx * 0.6));
+    let x1 = GX, y1 = GY, x2 = -1, y2 = -1;
+    cnt.forEach((c, i) => { if (c >= thr) { const gx = i % GX, gy = Math.floor(i / GX); x1 = Math.min(x1, gx); x2 = Math.max(x2, gx + 1); y1 = Math.min(y1, gy); y2 = Math.max(y2, gy + 1); } });
+    if (x2 < 0) return null;
+    return { x: x1 / GX * vw, y: y1 / GY * vh, w: (x2 - x1) / GX * vw, h: (y2 - y1) / GY * vh };
   }
 
   function placeBox(box, vw, vh) {
@@ -2089,16 +2159,68 @@
     refreshPhysicalCheckVisibility();
   }
 
+  // --- curtain: stays closed until the background behind the leaf is (mostly) one plain colour ---
+  const bgCv = document.createElement('canvas');
+  bgCv.width = 64; bgCv.height = 48;
+  function backgroundState(video) {
+    const ctx = bgCv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, 64, 48);
+    const d = ctx.getImageData(0, 0, 64, 48).data;
+    const bx = Math.round(64 * 0.14), by = Math.round(48 * 0.14), ring = [];
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 64; x++) {
+      if (x < bx || x >= 64 - bx || y < by || y >= 48 - by) { const i = (y * 64 + x) * 4; ring.push([d[i], d[i + 1], d[i + 2]]); }
+    }
+    const med = c => ring.map(p => p[c]).sort((a, b) => a - b)[Math.floor(ring.length / 2)];
+    const m = [med(0), med(1), med(2)];
+    const near = ring.filter(p => Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]) < 50).length / ring.length;
+    const lum = 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2];
+    return { plain: near >= 0.62 && lum >= 25, dark: lum < 25 };
+  }
+  function setCurtainUi() {
+    const label = $('scan-label');
+    if (label) label.textContent = '🎭 Curtain closed';
+    $('status-banner').className = 'status-banner status-info';
+    $('status-banner').textContent = scan.dark ? '🎭 Too dark - add more light' : '🎭 Place the leaf on a plain background';
+    $('recommendation-text').textContent = 'The curtain opens when the background behind the leaf is one plain colour (white paper, a plain wall or a cloth). This stops clothes, faces and rooms being mistaken for leaves.';
+    $('color-analysis').textContent = '';
+    lastClass = null;
+    refreshPhysicalCheckVisibility();
+  }
+  function openCurtain() {
+    scan.curtainOpen = true;
+    ensureOverlay().classList.add('open');
+    playSound('curtain');
+    setSearchUi();
+  }
+  function closeCurtain() {
+    resetScanner();
+    setCurtainUi();
+  }
+  setInterval(() => {
+    if (!canScan()) return;
+    ensureOverlay();
+    const s = backgroundState(videoElement);
+    scan.dark = s.dark;
+    if (s.plain) { scan.plainStreak++; scan.busyStreak = 0; } else { scan.busyStreak++; scan.plainStreak = 0; }
+    if (!scan.curtainOpen && scan.plainStreak >= 4) openCurtain();          // ~1.2 s of plain background
+    else if (scan.curtainOpen && scan.busyStreak >= 6) closeCurtain();      // ~1.8 s of clutter
+  }, 300);
+
   function releaseTarget() {
     scan.phase = 'search'; scan.cls = null; scan.streak = 0; scan.miss = 0; scan.alt = 0;
     hideBox();
     setSearchUi();
   }
 
-  function resetScanner() {
+  function resetScanner(keepCurtain) {
     scan.token++;
     scan.phase = 'search'; scan.cls = null; scan.streak = 0; scan.miss = 0; scan.alt = 0;
     hideBox();
+    if (!keepCurtain) {
+      scan.curtainOpen = false; scan.plainStreak = 0; scan.busyStreak = 0;
+      const o = $('scan-overlay');
+      if (o) o.classList.remove('open');
+    }
   }
 
   function startLaser(box, vw, vh) {
@@ -2119,17 +2241,21 @@
 
   async function finishScan(box, vw, vh, myToken) {
     if (myToken !== scan.token || !canScan()) return;
-    // tight square crop around the boxed leaf, classified again before we show a verdict
-    const side = Math.min(Math.max(box.w, box.h) * 1.1, Math.min(vw, vh));
+    // crop = the boxed leaf (aspect kept within 2:1), padded a little, then re-classified
+    let cw = box.w, ch = box.h;
+    if (Math.max(cw, ch) / Math.min(cw, ch) > 2) { if (cw < ch) cw = ch / 2; else ch = cw / 2; }
+    cw = Math.min(cw * 1.04, vw); ch = Math.min(ch * 1.04, vh);
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-    const x = Math.min(Math.max(0, cx - side / 2), vw - side), y = Math.min(Math.max(0, cy - side / 2), vh - side);
-    grid.getContext('2d').drawImage(videoElement, x, y, side, side, 0, 0, 224, 224);
+    const x = Math.min(Math.max(0, cx - cw / 2), vw - cw), y = Math.min(Math.max(0, cy - ch / 2), vh - ch);
+    grid.getContext('2d').drawImage(videoElement, x, y, cw, ch, 0, 0, 224, 224);
     const r = await classifyCanvas(grid);
     if (myToken !== scan.token) return;
     if (r.cls === 'Not A Leaf' || r.p < FINAL_CONF) { releaseTarget(); return; }
+    // a leaf that is mostly vivid green is "Green", not a purple/red or waxy silver-blue one
+    if (greenFraction(grid) >= 0.4 && (r.cls === 'Purple / Red (natural)' || r.cls === 'Waxy Silver-Blue (natural)')) r.cls = 'Green';
 
     const top = mapToOriginalClass(r.cls);
-    scan.phase = 'locked'; scan.cls = r.cls; scan.miss = 0; scan.alt = 0;
+    scan.phase = 'locked'; scan.cls = r.cls; scan.miss = 0; scan.alt = 0; scan.lockBox = box;
     const el = $('scan-box');
     el.classList.remove('lasering');
     el.classList.add('done');
@@ -2169,12 +2295,15 @@
     const mine = hits.filter(h => h.cls === win);
     const x1 = Math.min(...mine.map(h => h.x)), y1 = Math.min(...mine.map(h => h.y));
     const x2 = Math.max(...mine.map(h => h.x + h.w)), y2 = Math.max(...mine.map(h => h.y + h.h));
-    const box = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    const core = coreBox(mine, vw, vh) || { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    const box = refineBox(core, videoElement);
     placeBox(box, vw, vh);
 
-    if (scan.phase === 'locked') {          // follow the leaf; re-scan only if it turns into another class
-      if (win !== scan.cls) { if (++scan.alt >= 2) { scan.alt = 0; startLaser(box, vw, vh); } }
-      else scan.alt = 0;
+    if (scan.phase === 'locked') {          // follow the leaf; re-scan only if a different leaf took its place
+      const a = scan.lockBox, cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      const jump = Math.hypot(cx - (a.x + a.w / 2), cy - (a.y + a.h / 2));
+      if (jump > 0.7 * Math.max(a.w, a.h, box.w, box.h)) startLaser(box, vw, vh);
+      else scan.lockBox = box;
       return;
     }
     scan.streak = scan.cls === win ? scan.streak + 1 : 1;   // must be seen twice in a row
@@ -2190,6 +2319,7 @@
     try {
       ensureOverlay();
       if (!model || demoMode) { setSearchUi('Room scanner needs the AI model. Check your internet and reload.'); return; }
+      if (!scan.curtainOpen) { setCurtainUi(); return; }
       const vw = video.videoWidth, vh = video.videoHeight, hits = [];
       const ctx = grid.getContext('2d');
       for (const c of cropsFor(vw, vh)) {
@@ -2279,6 +2409,9 @@
       } else if (type === 'scan') {
         note(260, 0, 1.8, 0.05, 1500, 'triangle');
         note(130, 0, 1.8, 0.03, 750, 'sine');
+      } else if (type === 'curtain') {
+        note(180, 0, 1.0, 0.05, 620, 'triangle');
+        [784, 1047, 1319].forEach((f, i) => note(f, 0.7 + i * 0.1, 0.35, 0.06));
       } else if (type === 'lock') {
         [988, 1319].forEach((f, i) => note(f, i * 0.09, 0.14, 0.08));
       } else if (type === 'ripple') {
