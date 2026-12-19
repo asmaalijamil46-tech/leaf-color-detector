@@ -486,19 +486,6 @@
       <button class="tab-btn" id="btn-map" onclick="switchTab('map')" data-i18n="map">🗺️ Shops Map</button>
     </div>
 
-    <div id="crop-selector" style="margin-bottom: 16px;">
-      <label style="display:block; font-size:0.85rem; color:#aaa; margin-bottom:6px;" data-i18n="cropLabel">Crop / Foliage Type (helps with natural pigments)</label>
-      <select id="cropSelect" class="location-input" onchange="updateCropHint()" style="margin-bottom:6px;">
-        <option value="standard">Standard Green Crop (Wheat, Rice, Spinach)</option>
-        <option value="red_cabbage">Red Cabbage / Purple Kale</option>
-        <option value="purple_basil">Purple Basil / Red Amaranth / Coleus</option>
-        <option value="young_mango">Young Mango / Rose Shoot</option>
-        <option value="variegated">Variegated Plant (Pothos, Croton, Caladium)</option>
-        <option value="unsure">Not sure / New crop</option>
-      </select>
-      <div id="cropHint" style="font-size:0.8rem; color:#90caf9; min-height:1.2em;"></div>
-    </div>
-
     <div class="workspace" id="workspace-layout">
       <div class="inspect-left">
         <div id="upload-mode" class="input-section">
@@ -637,6 +624,8 @@
     let mediaStream = null;
     let demoMode = false;
     let scanHistory = [];
+    let lastClass = null;
+    const NATURAL_CLASSES = ['Purple / Red (natural)', 'Variegated (natural)', 'Waxy Silver-Blue (natural)'];
 
     let currentLang = 'en';
     try {
@@ -966,9 +955,6 @@
     }
 
     function updateCropHint() {
-      const val = document.getElementById('cropSelect').value;
-      const hintEl = document.getElementById('cropHint');
-      hintEl.textContent = crops[val]?.hint || "";
       refreshPhysicalCheckVisibility();
     }
 
@@ -976,8 +962,7 @@
       const activeTabBtn = document.querySelector('.tab-btn.active');
       const activeId = activeTabBtn ? activeTabBtn.id : '';
       const isToolTab = (activeId === 'btn-weather' || activeId === 'btn-map');
-      const cropVal = document.getElementById('cropSelect').value;
-      const isPigmentCrop = Boolean(crops[cropVal]?.pigmentSafe);
+      const isPigmentCrop = NATURAL_CLASSES.includes(lastClass);
       const card = document.getElementById('physical-check-card');
       if (!card) return;
       if (isToolTab || !isPigmentCrop) {
@@ -1311,6 +1296,7 @@
         banner.textContent = `Status: ${topMapped.className}`;
         recText.textContent = topMapped.advice;
         colorAnalysis.textContent = `Leaf color: ${topMapped.className}`;
+        lastClass = topMapped.className;
         refreshPhysicalCheckVisibility();
         playSound(topMapped.sound);
 
@@ -1597,6 +1583,8 @@
     $('recommendation-text').textContent = t.uploadPrompt;
     $('color-analysis').textContent = '';
     $('check-verdict').textContent = '';
+    lastClass = null;
+    refreshPhysicalCheckVisibility();
     $('timestamp-stamp').textContent = 'Timestamp: --';
     const img = $('preview-img');
     img.onload = null;
@@ -1687,6 +1675,8 @@
       $('status-banner').textContent = `🔴 LIVE: ${top.className}`;
       $('recommendation-text').textContent = top.advice;
       $('color-analysis').textContent = `Leaf color: ${top.className}`;
+      lastClass = top.className;
+      refreshPhysicalCheckVisibility();
     } finally {
       busy = false;
     }
