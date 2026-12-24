@@ -2058,6 +2058,62 @@
     return { cls: best, p: totals[best] };
   }
 
+  // --- leaf SHAPE test: is this plant-coloured outline shaped like a leaf (or a leafy sprig)? ---
+  // Uses elongation, how well the outline fills its tilted bounding box, solidity (vs convex hull)
+  // and taper (ends narrower than the middle). Paper, cloth, screens and balls fail; leaves pass.
+  function analyseShape(pts) {
+    const n = pts.length;
+    if (n < 18) return { kind: 'tiny' };
+    let mx = 0, my = 0;
+    pts.forEach(q => { mx += q[0]; my += q[1]; });
+    mx /= n; my /= n;
+    let sxx = 0, syy = 0, sxy = 0;
+    pts.forEach(q => { const dx = q[0] - mx, dy = q[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ca = Math.cos(ang), sa = Math.sin(ang);
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    const us = new Float32Array(n), vs = new Float32Array(n);
+    pts.forEach((q, i) => {
+      const u = (q[0] - mx) * ca + (q[1] - my) * sa, v = -(q[0] - mx) * sa + (q[1] - my) * ca;
+      us[i] = u; vs[i] = v;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    });
+    const L = Math.max(1, u1 - u0 + 1), Wd = Math.max(1, v1 - v0 + 1);
+    const elong = Math.max(L, Wd) / Math.min(L, Wd);
+    const rectFill = n / (L * Wd);
+    // width profile along the long axis, 8 slices
+    const longIsU = L >= Wd, lo = longIsU ? u0 : v0, span = longIsU ? L : Wd;
+    const wmin = new Array(8).fill(1e9), wmax = new Array(8).fill(-1e9);
+    for (let i = 0; i < n; i++) {
+      const t = longIsU ? us[i] : vs[i], s = longIsU ? vs[i] : us[i];
+      const b = Math.min(7, Math.floor((t - lo) / span * 8));
+      if (s < wmin[b]) wmin[b] = s; if (s > wmax[b]) wmax[b] = s;
+    }
+    const wid = wmin.map((a, i) => wmax[i] > a ? wmax[i] - a + 1 : 0);
+    const widest = Math.max(...wid) || 1;
+    const taper = Math.min(wid[0] + wid[1], wid[6] + wid[7]) / (2 * widest);   // narrow tip at one end => small
+    // solidity: area / convex hull area (hull of the row extremes)
+    const ext = [];
+    const rowMin = {}, rowMax = {};
+    pts.forEach(q => { const y = q[1]; if (rowMin[y] === undefined || q[0] < rowMin[y]) rowMin[y] = q[0]; if (rowMax[y] === undefined || q[0] > rowMax[y]) rowMax[y] = q[0]; });
+    Object.keys(rowMin).forEach(y => { ext.push([rowMin[y], +y], [rowMax[y], +y]); });
+    ext.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lowH = [], upH = [];
+    ext.forEach(q => { while (lowH.length >= 2 && cross(lowH[lowH.length - 2], lowH[lowH.length - 1], q) <= 0) lowH.pop(); lowH.push(q); });
+    for (let i = ext.length - 1; i >= 0; i--) { const q = ext[i]; while (upH.length >= 2 && cross(upH[upH.length - 2], upH[upH.length - 1], q) <= 0) upH.pop(); upH.push(q); }
+    const hull = lowH.slice(0, -1).concat(upH.slice(0, -1));
+    let hA = 0;
+    for (let i = 0; i < hull.length; i++) { const a = hull[i], b = hull[(i + 1) % hull.length]; hA += a[0] * b[1] - b[0] * a[1]; }
+    hA = Math.max(n, Math.abs(hA) / 2);
+    const solidity = n / hA;
+    const info = { elong, rectFill, taper, solidity, n };
+    if (rectFill > 0.88 && taper > 0.8) return { kind: 'block', ...info };             // paper, cloth, phone screen
+    if (solidity >= 0.8 && elong >= 1.15 && elong <= 9 && (taper < 0.9 || rectFill < 0.84)) return { kind: 'leaf', ...info };
+    if (solidity >= 0.88 && elong < 1.15 && rectFill >= 0.7 && rectFill <= 0.86) return { kind: 'round leaf', ...info };
+    if (solidity < 0.8 && elong >= 1.15 && n / hA >= 0.12 && n >= 40) return { kind: 'leafy sprig', ...info };
+    return { kind: 'other', ...info };
+  }
+
   // --- find objects standing out from the plain background: works at any distance ---
   const fgCv = document.createElement('canvas');
   fgCv.width = 160; fgCv.height = 120;
@@ -2094,11 +2150,34 @@
         if (y > 0 && mask[k - W] && !seen[k - W]) { seen[k - W] = 1; stack.push(k - W); }
         if (y < H - 1 && mask[k + W] && !seen[k + W]) { seen[k + W] = 1; stack.push(k + W); }
       }
-      if (area >= 0.003 * W * H && area <= 0.85 * W * H) blobs.push({ area, x1, y1, x2, y2 });
+      if (area >= 0.003 * W * H && area <= 0.85 * W * H) {
+        // the plant-coloured part of this object (a leaf in a hand: skin is not green, so the hand drops out)
+        const cols = new Uint16Array(W), rows = new Uint16Array(H), pts = [];
+        let n = 0;
+        for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
+          const k = y * W + x;
+          if (mask[k] && isGreenish(d[k * 4], d[k * 4 + 1], d[k * 4 + 2])) { cols[x]++; rows[y]++; n++; pts.push([x, y]); }
+        }
+        let plant = null;
+        if (n >= 18 && n >= 0.08 * area) {
+          const span = (arr, lo0, hi0) => {
+            let acc = 0, lo = lo0, hi = hi0;
+            for (let i = lo0; i <= hi0; i++) { acc += arr[i]; if (acc >= n * 0.04) { lo = i; break; } }
+            acc = 0;
+            for (let i = hi0; i >= lo0; i--) { acc += arr[i]; if (acc >= n * 0.04) { hi = i; break; } }
+            return [lo, hi];
+          };
+          const [px1, px2] = span(cols, x1, x2), [py1, py2] = span(rows, y1, y2);
+          plant = { area: n, x1: px1, y1: py1, x2: px2, y2: py2, shape: analyseShape(pts) };
+        }
+        blobs.push(plant || { area, x1, y1, x2, y2, shape: { kind: 'unknown' } });
+      }
     }
     blobs.sort((a, b) => b.area - a.area);
     const sx = vw / W, sy = vh / H;
-    return blobs.slice(0, 3).map(b => ({ x: b.x1 * sx, y: b.y1 * sy, w: (b.x2 - b.x1 + 1) * sx, h: (b.y2 - b.y1 + 1) * sy }));
+    const good = blobs.filter(b => b.shape.kind !== 'block' && b.shape.kind !== 'other' && b.shape.kind !== 'tiny');
+    const list = good.slice(0, 2).map(b => ({ x: b.x1 * sx, y: b.y1 * sy, w: (b.x2 - b.x1 + 1) * sx, h: (b.y2 - b.y1 + 1) * sy, kind: b.shape.kind }));
+    return { list, rejected: blobs.length - good.length };
   }
   // a crop around a blob, with some context, kept within 3:1 and inside the picture
   function fitCrop(b, pad, vw, vh) {
@@ -2108,7 +2187,7 @@
     if (Math.max(w, h) / Math.min(w, h) > 3) { if (w < h) w = h / 3; else h = w / 3; }
     w = Math.min(w, vw); h = Math.min(h, vh);
     const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-    return { x: Math.min(Math.max(0, cx - w / 2), vw - w), y: Math.min(Math.max(0, cy - h / 2), vh - h), w, h };
+    return { x: Math.min(Math.max(0, cx - w / 2), vw - w), y: Math.min(Math.max(0, cy - h / 2), vh - h), w, h, kind: b.kind };
   }
 
   // the camera view is cut into overlapping pieces; every piece is checked on its own
@@ -2128,6 +2207,7 @@
   //     the laser and the final check look at the leaf and not the background around it ---
   const maskCv = document.createElement('canvas');
   const isVividGreen = (r, g, b) => g > r + 20 && g > b + 40 && g > 90;
+  const isGreenish = (r, g, b) => g >= r + 6 && g > b + 14 && g > 45;   // also dull / olive leaves; not skin, not a plain wall
   function greenFraction(cv) {
     const d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height).data;
     let n = 0;
@@ -2145,7 +2225,7 @@
     let n = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      if (isVividGreen(d[i], d[i + 1], d[i + 2])) { cols[x]++; rows[y]++; n++; }
+      if (isGreenish(d[i], d[i + 1], d[i + 2])) { cols[x]++; rows[y]++; n++; }
     }
     if (n / (w * h) < 0.06) return box;            // not a green plant (purple, waxy...): keep the region as is
     const span = (arr) => {                         // ignore the outermost 4% of green pixels (noise)
@@ -2284,7 +2364,7 @@
     el.classList.add('on', 'lasering');
     el.style.setProperty('--c', '#4fc3f7');
     $('scan-chip').textContent = 'Scanning leaf...';
-    $('scan-label').textContent = '🔬 Scanning leaf...';
+    $('scan-label').textContent = scan.kind ? `🔬 Scanning ${scan.kind}...` : '🔬 Scanning leaf...';
     $('status-banner').className = 'status-banner status-info';
     $('status-banner').textContent = '🔬 Leaf found - scanning...';
     playSound('lock');
@@ -2333,7 +2413,10 @@
     Object.keys(byCls).forEach(c => {
       const best = byCls[c].reduce((a, h) => h.p > a.p ? h : a);
       const group = byCls[c].filter(h => touches(h, best));
-      if (group.length >= MIN_AGREE) hits.push(...group);
+      // an object whose outline already passed the leaf-shape test needs only its own crop to agree;
+      // anything else (unknown shape, whole-view tiles) needs several overlapping pieces
+      const shapeChecked = ['leaf', 'leafy sprig', 'round leaf'].includes(best.kind);
+      if (group.length >= (shapeChecked ? 1 : MIN_AGREE)) hits.push(...group);
     });
     if (!hits.length) {
       scan.streak = 0;
@@ -2361,7 +2444,9 @@
     }
     scan.streak = scan.cls === win ? scan.streak + 1 : 1;   // must be seen twice in a row
     scan.cls = win;
-    $('scan-label').textContent = '🎯 Target found - hold steady...';
+    scan.kind = (mine.find(h => h.kind) || {}).kind || null;
+    const kind = (mine.find(h => h.kind) || {}).kind;
+    $('scan-label').textContent = kind ? `🍃 ${kind[0].toUpperCase() + kind.slice(1)} shape - hold steady...` : '🎯 Target found - hold steady...';
     if (scan.streak >= 2) startLaser(box, vw, vh);
   }
 
@@ -2377,15 +2462,21 @@
       const ctx = grid.getContext('2d');
       // objects in front of the plain background get tight crops (any distance); if none stands out
       // (e.g. a leaf filling the whole frame) the view is cut into pieces instead
-      const blobs = findBlobs(video, vw, vh);
-      const crops = blobs.length ? blobs.flatMap(b => [fitCrop(b, 0.04, vw, vh), fitCrop(b, 0.18, vw, vh)]) : cropsFor(vw, vh);
+      const found = findBlobs(video, vw, vh);
+      const blobs = found.list;
+      // objects that are not leaf-shaped (paper, cloth, screens, balls) are not sent to the AI at all
+      const crops = blobs.length ? blobs.flatMap(b => [fitCrop(b, 0.04, vw, vh), fitCrop(b, 0.12, vw, vh)]) : (found.rejected ? [] : cropsFor(vw, vh));
+      scan.rejectedShape = !blobs.length && found.rejected > 0;
       for (const c of crops) {
         ctx.drawImage(video, c.x, c.y, c.w, c.h, 0, 0, 224, 224);
         const r = await classifyCanvas(grid);
         if (!canScan() || video !== videoElement || token !== scan.token) return;
-        if (r.cls !== 'Not A Leaf' && r.p >= LEAF_CONF) hits.push({ x: c.x, y: c.y, w: c.w, h: c.h, cls: r.cls, p: r.p });
+        if (r.cls !== 'Not A Leaf' && r.p >= LEAF_CONF) hits.push({ x: c.x, y: c.y, w: c.w, h: c.h, cls: r.cls, p: r.p, kind: c.kind });
       }
-      if (scan.phase === 'search' && !hits.length) setSearchUi();
+      if (scan.phase === 'search' && !hits.length) {
+        setSearchUi();
+        if (scan.rejectedShape) $('scan-label').textContent = '🔍 Object found, but not leaf-shaped';
+      }
       onHits(hits, vw, vh);
     } catch (e) {
     } finally {
